@@ -2,8 +2,8 @@
 // state. It does not follow the clock frame by frame: `BoardColumn` draws the
 // frame, and App re-renders only when state or the reached event changes.
 
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BoardColumn } from './components/BoardColumn';
+import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { BoardColumn, type TransportKey } from './components/BoardColumn';
 import { BOARD_EXPORT_SIZE } from './lib/boardExport';
 import type { BoardOrientation } from './lib/boardOrientation';
 import * as Chess from './lib/chess';
@@ -26,7 +26,7 @@ import {
 import { fmtTime, lastEventIndexAt, parseScript } from './lib/timeline';
 import { useLatest } from './components/useLatest';
 import { buildWorld, setupFromFen, worldFrameAt } from './lib/world';
-import { landBetween, playbackDuration } from './lib/playback';
+import { landBetween, playbackDuration, stepEventIndex, stepTenth } from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
 
 const EXPORT_LABELS: Record<BoardExportState['status'], string> = {
@@ -52,12 +52,34 @@ const DRAFT_KEYS = {
   moveSound: 'gambit:draft:move-sound',
 } as const;
 
+// The footer's shortcut reference: the transport keymap (handleTransportKey)
+// plus the keys other surfaces own.
+const FOOTER_KEYS = [
+  'Space play/pause',
+  '←/→ ±1s',
+  'Shift+←/→ ±0.1s',
+  'Alt+←/→ prev/next event',
+  '/ insert',
+  '⌘/Ctrl+Z undo edit',
+  'Esc exit Present',
+  'Click event or marker to seek',
+];
+
 // Pointer idle time before present-mode chrome fades out during playback.
 const PRESENT_IDLE_MS = 2000;
 
 const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
 const MAX_TEXT_IMPORT_BYTES = 1_000_000;
+const UNDO_LIMIT = 100;
+
+// Where the window transport keys stay out. Text entries keep every key (the
+// scrub range mirrors the keymap itself), and an open menu keeps Space for
+// its items; Space is transport on every other target, buttons and tabs
+// included (Enter still activates them). ←/→ also stay out of the groups that
+// walk focus with arrows.
+const SPACE_EXEMPT = `${TEXT_ENTRY_SELECTOR}, select, [role="menu"]`;
+const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
 
 function saveDraft(key: string, value: string): void {
   try {
@@ -150,9 +172,9 @@ export default function App() {
   // can flip mid-drag, and a paused board parked exactly on an event's
   // timestamp shows it at age 0 (invisible).
   const playingRef = useLatest(playing);
-  // Text before the last gesture or structured edit, for one-step undo. Every
-  // other replacement clears it so undo never reverts typing or an import.
-  const [gestureUndo, setGestureUndo] = useState<string | null>(null);
+  // Texts before each gesture, structured edit, or import, newest last. Typing
+  // clears it: the textarea has its own undo, and ours never reverts typing.
+  const [undoStack, setUndoStack] = useState<string[]>([]);
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   const [scriptEditError, setScriptEditError] = useState<string | null>(null);
   const [scriptImportError, setScriptImportError] = useState<string | null>(null);
@@ -188,19 +210,29 @@ export default function App() {
   const latestScriptReadRef = useRef(0);
   const latestSubtitleReadRef = useRef(0);
 
-  // The one way the script text is replaced. Text, file name, undo snapshot
-  // and edit error move together; the import error does not, since it names a
-  // file that never loaded.
+  // The one way the script text is replaced. Text, file name, undo stack and
+  // edit error move together; the import error does not, since it names a
+  // file that never loaded. `push` keeps the replaced text (unless unchanged),
+  // `pop` is Undo itself, and anything else clears the stack.
   const applyScript = useCallback(
-    (text: string, opts?: { fileName?: string | null; undo?: string | null }) => {
+    (text: string, opts?: { fileName?: string | null; undo?: 'push' | 'pop' }) => {
       latestScriptReadRef.current++;
+      const prior = scriptTextRef.current;
       setScriptText(text);
       setScriptFileName(opts?.fileName ?? null);
-      setGestureUndo(opts?.undo ?? null);
+      setUndoStack((s) => {
+        if (opts?.undo === 'pop') return s.slice(0, -1);
+        if (opts?.undo !== 'push') return [];
+        return text === prior ? s : [...s, prior].slice(-UNDO_LIMIT);
+      });
       setScriptEditError(null);
     },
-    [setScriptText],
+    [setScriptText, scriptTextRef],
   );
+
+  const undo = useCallback(() => {
+    if (undoStack.length > 0) applyScript(undoStack[undoStack.length - 1], { undo: 'pop' });
+  }, [applyScript, undoStack]);
 
   // Typing also dismisses the script import error, as in the subtitle textarea.
   const onScriptTextEdit = useCallback(
@@ -225,7 +257,7 @@ export default function App() {
     (file: File) => importTextFile(
       file,
       latestScriptReadRef,
-      (text, fileName) => applyScript(text, { fileName }),
+      (text, fileName) => applyScript(text, { fileName, undo: 'push' }),
       setScriptImportError,
     ),
     [applyScript],
@@ -289,14 +321,14 @@ export default function App() {
     [clock, events],
   );
 
-  // Commit path for every programmatic edit: keeps the prior text as undo and,
-  // while paused, lands the playhead at `landT`.
+  // Commit path for every programmatic edit: pushes the prior text for undo
+  // and, while paused, lands the playhead at `landT`.
   const commitScriptEdit = useCallback(
     (next: string, landT?: number) => {
-      applyScript(next, { undo: scriptText });
+      applyScript(next, { undo: 'push' });
       if (landT != null && !playingRef.current) clock.set(landT);
     },
-    [clock, scriptText, applyScript],
+    [clock, applyScript],
   );
 
   // A gesture is stale when the script changed between pointer-down and up:
@@ -375,6 +407,9 @@ export default function App() {
     [scriptText, commitScriptEdit],
   );
 
+  // Setup's New: an empty script through the undoable path, so Undo restores it.
+  const onNewScript = useCallback(() => applyScript('', { undo: 'push' }), [applyScript]);
+
   const onDeleteEvents = useCallback(
     (lines: number[]) => commitScriptEdit(removeLines(scriptText, lines)),
     [scriptText, commitScriptEdit],
@@ -432,49 +467,81 @@ export default function App() {
   }, [present, playing]);
 
   // The one transport keymap, shared by the window listener and the scrub
-  // input (and documented in the footer). Callers own preventDefault.
+  // input (and documented in the footer). Callers own preventDefault. ←/→ step
+  // 1s, Shift 0.1s, Alt to the previous / next event (stepEventIndex, landed
+  // by seekEvent); ⌘/Ctrl arrows and Shift+Alt stay with the browser.
   const handleTransportKey = useCallback(
-    (e: { code: string; repeat: boolean }): boolean => {
+    (e: TransportKey): boolean => {
       if (e.code === 'Space') {
         if (!e.repeat) pauseToggle();
         return true;
       }
-      if (e.code === 'ArrowLeft') {
-        clock.set((t) => Math.max(0, t - 1));
-        return true;
+      if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return false;
+      if (e.metaKey || e.ctrlKey || (e.shiftKey && e.altKey)) return false;
+      const dir = e.code === 'ArrowLeft' ? -1 : 1;
+      if (e.altKey) {
+        const i = stepEventIndex(events, clock.get(), dir);
+        if (i >= 0) seekEvent(events[i].t);
+      } else if (e.shiftKey) {
+        clock.set((t) => stepTenth(t, dir, duration));
+      } else {
+        clock.set((t) => Math.min(duration, Math.max(0, t + dir)));
       }
-      if (e.code === 'ArrowRight') {
-        clock.set((t) => Math.min(duration, t + 1));
-        return true;
-      }
-      return false;
+      return true;
     },
-    [clock, pauseToggle, duration],
+    [clock, pauseToggle, duration, events, seekEvent],
   );
 
+  // Set when Space was taken as transport, so its keyup cannot click the
+  // focused button (browsers activate buttons on Space keyup).
+  const swallowSpaceUpRef = useRef(false);
+
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
+    const within = (e: KeyboardEvent, selector: string) =>
+      e.target instanceof Element && e.target.closest(selector) != null;
+    function onKeyDown(e: KeyboardEvent) {
       // Escape exits present mode from anywhere, since the Exit button may be
       // faded; unguarded so `present` stays out of the deps.
       if (e.key === 'Escape') {
         setPresent(false);
         return;
       }
-      // Transport keys stay off every text entry and interactive control:
-      // Space would re-trigger a focused button. (`/` is InsertMenu's own.)
+      // A control that already handled the key owns it.
+      if (e.defaultPrevented) return;
       if (
-        e.target instanceof HTMLElement &&
-        e.target.closest(
-          `${TEXT_ENTRY_SELECTOR}, button, select, [role="button"], [role="tab"]`,
-        )
-      ) return;
-      // Only Space's page scroll is suppressed; arrows keep native scrolling.
-      if (e.code === 'Space') e.preventDefault();
-      handleTransportKey(e);
+        (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey &&
+        e.key.toLowerCase() === 'z'
+      ) {
+        // Text entries keep their native undo.
+        if (within(e, TEXT_ENTRY_SELECTOR)) return;
+        e.preventDefault();
+        undo();
+        return;
+      }
+      const space = e.code === 'Space';
+      if (space ? within(e, SPACE_EXEMPT) : within(e, ARROW_EXEMPT)) return;
+      if (!handleTransportKey(e)) return;
+      // Plain arrows keep native scrolling. Space's default (page scroll,
+      // button activation) is suppressed, and so are modified arrows' (Alt+←
+      // is history back on some platforms).
+      if (e.altKey || e.shiftKey) e.preventDefault();
+      if (space) {
+        e.preventDefault();
+        swallowSpaceUpRef.current = true;
+      }
     }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [handleTransportKey]);
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code !== 'Space' || !swallowSpaceUpRef.current) return;
+      swallowSpaceUpRef.current = false;
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [handleTransportKey, undo]);
 
   const toggleMoveSound = useCallback(
     () => setMoveSoundDraft((v) => (moveSoundEnabled(v) ? '0' : '1')),
@@ -602,9 +669,10 @@ export default function App() {
             scriptText={scriptText}
             onScriptText={onScriptTextEdit}
             scriptFileName={scriptFileName}
-            undoText={gestureUndo}
-            onUndo={applyScript}
+            canUndo={undoStack.length > 0}
+            onUndo={undo}
             onImportScript={onImportScript}
+            onNewScript={onNewScript}
             events={events}
             snapshots={snapshots}
             reachedEventIndex={reachedEventIndex}
@@ -642,9 +710,15 @@ export default function App() {
 
       {!present && (
         <footer className="footer">
-          <span>Space play/pause · ←/→ ±1s · Click event or marker to seek</span>
+          {/* Each entry is one unbreakable unit, so a wrap falls between them. */}
+          {FOOTER_KEYS.map((k) => (
+            <Fragment key={k}>
+              <span className="nowrap">{k}</span>
+              {' · '}
+            </Fragment>
+          ))}
           <span>
-            {' · Pieces: '}
+            {'Pieces: '}
             <a
               href="https://github.com/lichess-org/lila/tree/master/public/piece/staunty"
               target="_blank"

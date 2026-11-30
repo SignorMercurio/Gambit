@@ -70,7 +70,7 @@ export function parseSrt(text: string): SubtitleParseResult {
       errors: [
         {
           line: 1,
-          error: `subtitle text exceeds the ${MAX_SUBTITLE_CHARACTERS.toLocaleString('en-US')}-character limit`,
+          error: `Subtitle text exceeds the ${MAX_SUBTITLE_CHARACTERS.toLocaleString('en-US')}-character limit`,
         },
       ],
     };
@@ -83,7 +83,7 @@ export function parseSrt(text: string): SubtitleParseResult {
       errors: [
         {
           line: MAX_SUBTITLE_LINES + 1,
-          error: `subtitle text exceeds the ${MAX_SUBTITLE_LINES.toLocaleString('en-US')}-line limit`,
+          error: `Subtitle text exceeds the ${MAX_SUBTITLE_LINES.toLocaleString('en-US')}-line limit`,
         },
       ],
     };
@@ -104,7 +104,7 @@ export function parseSrt(text: string): SubtitleParseResult {
     const block: string[] = [];
     while (i < lines.length && lines[i].trim()) {
       if (isCueBoundary(i)) {
-        errors.push({ line: i + 1, error: 'missing blank line before subtitle cue' });
+        errors.push({ line: i + 1, error: 'Missing blank line before subtitle cue' });
         break;
       }
       block.push(lines[i++]);
@@ -121,13 +121,13 @@ export function parseSrt(text: string): SubtitleParseResult {
 
     const timeMatch = (lines[i] ?? '').trim().match(SRT_TIME_RANGE_RE);
     if (!timeMatch) {
-      errors.push({ line: blockLine, error: 'invalid SRT timestamp' });
+      errors.push({ line: blockLine, error: 'Invalid SRT timestamp' });
       readBlock();
       continue;
     }
     const timeRange = parseTimeRangeMatch(timeMatch);
     if (!timeRange) {
-      errors.push({ line: i + 1, error: 'invalid SRT time range' });
+      errors.push({ line: i + 1, error: 'Invalid SRT time range' });
       readBlock();
       continue;
     }
@@ -136,7 +136,7 @@ export function parseSrt(text: string): SubtitleParseResult {
     i++;
     const cueText = readBlock().join('\n').trim();
     if (!cueText) {
-      errors.push({ line: blockLine, error: 'empty subtitle cue' });
+      errors.push({ line: blockLine, error: 'Empty subtitle cue' });
       continue;
     }
 

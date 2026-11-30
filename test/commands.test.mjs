@@ -15,7 +15,11 @@ const {
   SYNTAX_GROUPS,
 } = await load('/src/lib/commands.ts');
 const { SYNTAX_HINT } = await load('/src/components/SyntaxHint.tsx');
-const { markerColors, markerForms } = await load('/src/lib/tokens.ts');
+const { markerColors, markerForms, markerLanes } = await load('/src/lib/tokens.ts');
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" };
+const decodeEntities = (html) =>
+  html.replace(/&(amp|lt|gt|quot|#x27);/g, (_, name) => ENTITIES[name]);
 
 test('every parser kind is in the catalogue', async () => {
   // Chained to a table the compiler keeps exhaustive: markerColors is
@@ -65,10 +69,11 @@ test('insertable and authored-elsewhere commands partition the catalogue', async
 test('the syntax hint names every kind exactly once', async () => {
   // Asserted on the rendered SYNTAX_HINT, not SYNTAX_GROUPS: rendering only
   // `group[0]` would silently drop `ml` and `reveal`.
-  const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'" };
-  const hint = renderToStaticMarkup(SYNTAX_HINT)
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(amp|lt|gt|quot|#x27);/g, (_, name) => ENTITIES[name]);
+  // The visible line only: the reserved detail line under it holds prose,
+  // which names other commands (`hl`'s mentions `cl`).
+  const line = renderToStaticMarkup(SYNTAX_HINT).match(/<p class="panel-hint"[^>]*>([\s\S]*?)<\/p>/);
+  assert.ok(line, 'the hint renders its syntax line');
+  const hint = decodeEntities(line[1].replace(/<[^>]*>/g, ''));
   for (const c of COMMANDS) {
     const name = c.token === '->' ? c.syntax : c.token;
     assert.ok(name, `${c.kind} has a name to print`);
@@ -89,6 +94,21 @@ test('the syntax hint names every kind exactly once', async () => {
     SYNTAX_GROUPS.map((g) => g.join(' / ')),
     'every group renders, joined as a pair or standing alone',
   );
+});
+
+test('every name in the syntax hint explains itself from the catalogue', async () => {
+  // The tooltip (and accessible description) is built from the entry, so the
+  // hint carries no second copy of the prose to drift.
+  const titles = [...renderToStaticMarkup(SYNTAX_HINT).matchAll(/<button[^>]*\btitle="([^"]*)"/g)]
+    .map((m) => decodeEntities(m[1]));
+  assert.equal(titles.length, COMMANDS.length, 'one explained name per catalogued command');
+  for (const c of COMMANDS) {
+    assert.equal(
+      titles.filter((t) => t.includes(c.hint)).length,
+      1,
+      `${c.kind}'s name carries its catalogue prose`,
+    );
+  }
 });
 
 test('a pair names a real opener and stays adjacent to it', async () => {
@@ -155,6 +175,25 @@ test('every marker form has a stylesheet rule', async () => {
     assert.ok(
       cssRules(`.marker[data-form='${form}']`).length > 0,
       `the stylesheet draws the '${form}' pin form`,
+    );
+  }
+});
+
+test('every marker kind has a lane, and every lane a stylesheet rule', async () => {
+  assert.deepEqual(
+    Object.keys(markerLanes).sort(),
+    Object.keys(markerColors).sort(),
+    'pin lanes and marker colors cover the same kinds',
+  );
+  // Kinds that change or structure the position sit on the rail; marks drawn
+  // on top of it ride above.
+  for (const kind of ['move', 'branch', 'mainline', 'reset', 'start', 'fen', 'replay', 'err']) {
+    assert.equal(markerLanes[kind], 'lower', `${kind} pins in the lower lane`);
+  }
+  for (const lane of new Set(Object.values(markerLanes))) {
+    assert.ok(
+      cssRules(`.marker[data-lane='${lane}']`).length > 0,
+      `the stylesheet places the '${lane}' pin lane`,
     );
   }
 });

@@ -58,6 +58,29 @@ export const markerForms: Record<MarkerKind, PinForm> = {
   ask: 'hollow',
 };
 
+// Pin lane by kind (DESIGN.md "Signature Component"); `.marker` keys off
+// `data-lane`. The lower lane, on the rail, holds what changes or structures
+// the position, error lines included; the upper lane holds marks drawn on top
+// of it. Two lanes halve the crowding a dense script puts on one row.
+type PinLane = 'upper' | 'lower';
+
+export const markerLanes: Record<MarkerKind, PinLane> = {
+  move: 'lower',
+  branch: 'lower',
+  mainline: 'lower',
+  reset: 'lower',
+  start: 'lower',
+  fen: 'lower',
+  replay: 'lower',
+  err: 'lower',
+  highlight: 'upper',
+  arrow: 'upper',
+  clear: 'upper',
+  ask: 'upper',
+  mind: 'upper',
+  reveal: 'upper',
+};
+
 export const tokens = {
   // Board surface
   squareLight: '#f1ecde', // studio-cream
@@ -75,7 +98,8 @@ export const tokens = {
   // Board overlays (DESIGN.md "The teacher's mark and the tool's mark"). Both
   // are amber, so they differ in form: flood = last move, ring = authored `hl`.
   boardLastMoveOnLight: 'rgba(255, 213, 79, 0.42)',
-  boardLastMoveOnDark: 'rgba(255, 213, 79, 0.52)',
+  // Blue is amber's near-complement: below ~0.7 the mix greys out to khaki.
+  boardLastMoveOnDark: 'rgba(255, 213, 79, 0.72)',
   // Marker amber, not the flood's `#ffd54f`, which half-vanishes on cream.
   // Opaque, so one color serves both squares. Derived from the pin color,
   // never the reverse.

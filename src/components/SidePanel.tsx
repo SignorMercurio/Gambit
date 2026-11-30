@@ -6,8 +6,13 @@
 // memoized as a whole. Only the insert menu's label follows the clock, by
 // subscribing to it itself. Callback props must be stable, or the memo does
 // nothing.
+//
+// A line-addressed error row (`L36`, `S12`) jumps to its source: it opens the
+// page and view that hold the textarea, then selects that line once the
+// textarea has mounted.
 
-import { memo, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { downloadBlob } from '../lib/boardExport';
 import type { BoardOrientation } from '../lib/boardOrientation';
 import type { Clock } from '../lib/clock';
 import { fmtTime, type TimelineEvent } from '../lib/timeline';
@@ -23,6 +28,7 @@ export type ScriptView = 'moves' | 'text';
 // Literal ids rather than `useId`: one panel per document, no server render.
 const editorLabelId = 'script-editor-label';
 const subtitleLabelId = 'subtitle-label';
+const newScriptHintId = 'new-script-hint';
 const narrationLabelId = 'narration-label';
 const narrationFileInputId = 'narration-file';
 const narrationErrorId = 'narration-error';
@@ -32,9 +38,56 @@ const setupTabId = 'setup-tab';
 const scriptTabId = 'script-tab';
 const panelId = 'side-panel';
 const fenErrorId = 'fen-error';
+const scriptTextId = 'script-text';
+const subtitleTextId = 'subtitle-text';
 
 // Error rows shown before the rest collapse behind a count.
 const ERRORS_COLLAPSED_ROWS = 3;
+
+// Import accepts `.gambit` and `.txt`; a script never imported exports as this.
+const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
+
+// A 1-based line in the script or subtitle textarea.
+type LineJump = { field: 'script' | 'subtitle'; line: number };
+
+// What decides where a textarea's text wraps and how tall each line is.
+const MIRRORED_STYLES = [
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'font-family', 'font-size', 'font-weight', 'font-style', 'line-height',
+  'letter-spacing', 'word-spacing', 'tab-size', 'text-transform',
+  'white-space', 'overflow-wrap', 'word-break',
+];
+
+// Focus `el`, select its 1-based `line` (clamped), and centre that line in the
+// box. Lines soft-wrap, so the line's offset is measured on an off-screen
+// mirror with the textarea's own width and type rather than estimated from
+// the line count.
+function revealLine(el: HTMLTextAreaElement, line: number): void {
+  const lines = el.value.split('\n');
+  const n = Math.min(Math.max(line, 1), lines.length);
+  let start = 0;
+  for (let i = 0; i < n - 1; i++) start += lines[i].length + 1;
+  el.focus();
+  el.setSelectionRange(start, start + lines[n - 1].length);
+
+  const computed = getComputedStyle(el);
+  const mirror = document.createElement('div');
+  // `clientWidth` excludes the scrollbar, so the mirror wraps where the text does.
+  mirror.style.cssText =
+    `position:absolute;left:-99999px;top:0;visibility:hidden;box-sizing:border-box;border:0;width:${el.clientWidth}px`;
+  for (const prop of MIRRORED_STYLES) {
+    mirror.style.setProperty(prop, computed.getPropertyValue(prop));
+  }
+  mirror.textContent = el.value.slice(0, start);
+  const marker = document.createElement('span');
+  marker.textContent = '​';
+  mirror.append(marker);
+  document.body.append(mirror);
+  // Both measure from the padding edge, so this is the line's scroll offset.
+  const centre = marker.offsetTop + marker.offsetHeight / 2;
+  mirror.remove();
+  el.scrollTop = centre - el.clientHeight / 2;
+}
 
 // Resets the input so re-picking the same file fires change again.
 function takeSelectedFile(e: ChangeEvent<HTMLInputElement>): File | null {
@@ -101,8 +154,8 @@ type SidePanelProps = {
   scriptText: string;
   onScriptText: (text: string) => void;
   scriptFileName: string | null;
-  undoText: string | null;
-  onUndo: (text: string) => void;
+  canUndo: boolean;
+  onUndo: () => void;
   onImportScript: (file: File) => void;
   events: TimelineEvent[];
   snapshots: readonly StructureSnapshot[];
@@ -114,6 +167,7 @@ type SidePanelProps = {
   onDelete: (lines: number[]) => void;
 
   // Setup page
+  onNewScript: () => void;
   fenText: string;
   onFenText: (text: string) => void;
   orientation: BoardOrientation;
@@ -141,6 +195,27 @@ type SidePanelProps = {
 };
 
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
+  // The target textarea mounts only after the page/view switch renders, so
+  // the jump waits here and the effect re-runs until it can land.
+  const [jump, setJump] = useState<LineJump | null>(null);
+  const jumpTo = (target: LineJump) => {
+    if (target.field === 'script') {
+      p.onTab('script');
+      p.onScriptView('text');
+    } else {
+      p.onTab('setup');
+    }
+    // A fresh object, so clicking the same row again re-runs the effect.
+    setJump({ ...target });
+  };
+  useLayoutEffect(() => {
+    if (!jump) return;
+    const el = document.getElementById(jump.field === 'script' ? scriptTextId : subtitleTextId);
+    if (!(el instanceof HTMLTextAreaElement)) return;
+    setJump(null);
+    revealLine(el, jump.line);
+  }, [jump, p.tab, p.scriptView]);
+
   const onTabKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -203,14 +278,13 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         ) : (
           <SetupPage {...p} />
         )}
-        <ErrorsBand {...p} />
+        <ErrorsBand {...p} onJump={jumpTo} />
       </div>
     </aside>
   );
 });
 
 function ScriptPage(p: SidePanelProps) {
-  const { undoText } = p;
   return (
     <>
       <div className="panel-header">
@@ -237,12 +311,12 @@ function ScriptPage(p: SidePanelProps) {
               </button>
             </div>
             {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
-            {undoText != null && (
+            {p.canUndo && (
               <button
                 type="button"
-                className="upload-btn"
-                aria-label="Undo last board edit"
-                onClick={() => p.onUndo(undoText)}
+                className="upload-btn undo-btn"
+                aria-label="Undo last edit"
+                onClick={p.onUndo}
               >
                 Undo
               </button>
@@ -253,6 +327,20 @@ function ScriptPage(p: SidePanelProps) {
               describedBy={p.scriptImportError ? scriptImportErrorId : undefined}
               onFile={p.onImportScript}
             />
+            <button
+              type="button"
+              className="upload-btn export-btn"
+              aria-label="Export script file"
+              disabled={!p.scriptText.trim()}
+              onClick={() =>
+                downloadBlob(
+                  new Blob([p.scriptText], { type: 'text/plain' }),
+                  p.scriptFileName ?? DEFAULT_SCRIPT_FILE_NAME,
+                )
+              }
+            >
+              Export
+            </button>
           </div>
         </div>
         {/* One hint per view: syntax belongs to Text, gestures to Moves. */}
@@ -278,6 +366,7 @@ function ScriptPage(p: SidePanelProps) {
         />
       ) : (
         <textarea
+          id={scriptTextId}
           className="script-textarea"
           spellCheck={false}
           value={p.scriptText}
@@ -328,9 +417,28 @@ function SetupPage(p: SidePanelProps) {
           </button>
         </div>
       </div>
+      {/* New replaces the script through the undoable path, like an import. */}
+      <div className="orientation-field">
+        <div>
+          <span className="orientation-label">Script</span>
+          <p className="panel-hint" id={newScriptHintId}>
+            Clears the script. Undo (⌘/Ctrl+Z) restores it.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="upload-btn"
+          aria-label="New empty script"
+          aria-describedby={newScriptHintId}
+          disabled={p.scriptText === ''}
+          onClick={p.onNewScript}
+        >
+          New
+        </button>
+      </div>
       <section className="subtitle-editor grow" aria-labelledby={subtitleLabelId}>
         <div className="subtitle-editor-head">
-          <label id={subtitleLabelId} htmlFor="subtitle-text">Subtitles</label>
+          <label id={subtitleLabelId} htmlFor={subtitleTextId}>Subtitles</label>
           <div className="subtitle-actions">
             {p.subtitleFileName && <span className="subtitle-file">{p.subtitleFileName}</span>}
             <ImportButton
@@ -342,7 +450,7 @@ function SetupPage(p: SidePanelProps) {
           </div>
         </div>
         <textarea
-          id="subtitle-text"
+          id={subtitleTextId}
           className="subtitle-textarea"
           spellCheck={false}
           value={p.subtitleText}
@@ -388,9 +496,11 @@ function SetupPage(p: SidePanelProps) {
   );
 }
 
-// Rows key by index, not `tag`: one SRT line can raise two errors.
-function ErrorsBand(p: SidePanelProps) {
-  const rows: { tag: string; text: string; id?: string }[] = [];
+// Rows key by index, not `tag`: one SRT line can raise two errors. A
+// line-addressed row's tag is a button that jumps to that line; the rest
+// stay plain text.
+function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) {
+  const rows: { tag: string; text: string; id?: string; jump?: LineJump }[] = [];
   if (p.fenError) rows.push({ tag: 'FEN', text: p.fenError, id: fenErrorId });
   if (p.narrationError) rows.push({ tag: 'AUD', text: p.narrationError, id: narrationErrorId });
   if (p.boardExportError) rows.push({ tag: 'PNG', text: p.boardExportError });
@@ -401,8 +511,12 @@ function ErrorsBand(p: SidePanelProps) {
   if (p.subtitleImportError) {
     rows.push({ tag: 'SRT', text: p.subtitleImportError, id: subtitleImportErrorId });
   }
-  for (const er of p.scriptErrors) rows.push({ tag: `L${er.line}`, text: er.error });
-  for (const er of p.subtitleErrors) rows.push({ tag: `S${er.line}`, text: er.error });
+  for (const er of p.scriptErrors) {
+    rows.push({ tag: `L${er.line}`, text: er.error, jump: { field: 'script', line: er.line } });
+  }
+  for (const er of p.subtitleErrors) {
+    rows.push({ tag: `S${er.line}`, text: er.error, jump: { field: 'subtitle', line: er.line } });
+  }
   if (rows.length === 0) return null;
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
@@ -411,7 +525,18 @@ function ErrorsBand(p: SidePanelProps) {
     <div className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`} role="status">
       {(collapsed ? rows.slice(0, ERRORS_COLLAPSED_ROWS) : rows).map((row, i) => (
         <div key={i} className="err-row">
-          <span className="err-line">{row.tag}</span>
+          {row.jump ? (
+            <button
+              type="button"
+              className="err-line err-jump"
+              aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
+              onClick={() => p.onJump(row.jump!)}
+            >
+              {row.tag}
+            </button>
+          ) : (
+            <span className="err-line">{row.tag}</span>
+          )}
           <span id={row.id}>{row.text}</span>
         </div>
       ))}

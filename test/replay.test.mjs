@@ -152,6 +152,18 @@ test('a replay that overlaps the next event is rejected', async () => {
   assert.match(overlappingReplay.scriptErrors.find((error) => error.line === 3).error, /needs 1\.0s/i);
 });
 
+test('an untimed error after rp neither blocks nor interrupts the replay', async () => {
+  // The error borrows rp's time to keep its place; it is no event to overlap.
+  const replayThenTypo = worldFrom('[1] e4\n[2] e5\n[3] rp\nfoo bar');
+  assert.deepEqual(replayThenTypo.scriptErrors.map((error) => error.line), [4]);
+  assert.equal(replayThenTypo.replaySequences.get(3), replayThenTypo.replaySequences.get(2));
+  assert.equal(
+    worldFrameAt(replayThenTypo, 3, 3.2).replaySourceEventIndex,
+    0,
+    'reaching the error mid-recap still shows the recap frame',
+  );
+});
+
 test('replay needs at least one mainline move', async () => {
   const emptyReplay = worldFrom('[1] rp');
   assert.match(emptyReplay.scriptErrors[0].error, /at least one applied mainline move/i);

@@ -7,8 +7,15 @@ unchanged. Gesture semantics that are really command semantics (`br`/`ml` timest
 what `rp` excludes) live in [script-language.md](script-language.md).
 
 Text replacement invalidates any older pending import of the same type. Script
-typing, structured edits, and Undo use the same replacement entry point;
+typing, structured edits, imports, and Undo use the same replacement entry point;
 subtitles follow the same rule so a slow file read cannot overwrite later edits.
+
+Undo is a stack of up to 100 prior texts. Every gesture, structured edit (insert,
+retime, delete), script import, and Setup's **New** (an empty script) pushes the text
+it replaced; Undo (the header
+button, or ⌘/Ctrl+Z outside text entries) pops one and restores it, and never pushes
+itself. Typing in the Text view clears the stack: the textarea keeps its native undo,
+and ours must never revert typing. There is no redo.
 
 Tests: `test/script-edit.test.mjs` (planners and text transforms),
 `test/board.test.mjs` (gesture state), `test/move-lists.test.mjs` (Moves view outline).
@@ -55,7 +62,7 @@ Tests: `test/script-edit.test.mjs` (planners and text transforms),
 - Time edits and deletes are text transforms in `src/lib/scriptEdit.ts`. `setLineTime`
   rewrites in place when chronological order is kept and relocates the line when it
   crosses other events. `removeLines` deletes exact lines and leaves comments in place.
-- Times are free-form: structural damage surfaces as visible errors and is one-step
+- Times are free-form: structural damage surfaces as visible errors and is
   undoable.
 - The insert menu (`src/components/InsertMenu.tsx`) writes through `planLineInsert`,
   the board gestures' own planner, so stamping, collision stepping, and the

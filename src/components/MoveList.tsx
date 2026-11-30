@@ -1,12 +1,14 @@
 // The Script tab's Moves view: renders the outline from `buildMoveOutline`
-// (lichess-style rows, variation flows, kind-colored seek dots) as a
-// structured editor with a time chip and delete × per event. Edits are
+// (lichess-style rows, variation flows, non-move events as a kind-colored dot
+// plus a short label, one seek target) as a structured editor with a time
+// chip and delete × per event. Edits are
 // reported as script-text transforms, never applied to board state. Every
 // element mapped to an event carries data-evi={event index} so follow-scroll
 // and the current-move highlight find it regardless of nesting.
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  currentEventIndex,
   eventBody,
   fmtDeci,
   fmtTime,
@@ -18,6 +20,7 @@ import {
 } from '../lib/timeline';
 import {
   buildMoveOutline,
+  markLabel,
   type FlowItem,
   type OutlineBlock,
   type OutlineCell,
@@ -95,6 +98,9 @@ const TimeChip = memo(function TimeChip({
       onChange={(e) => setVal(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
+          // Focus returns to the chip before this key's keypress, which would
+          // otherwise click it and reopen the editor.
+          e.preventDefault();
           restoreFocus.current = true;
           e.currentTarget.blur();
         } else if (e.key === 'Escape') {
@@ -162,6 +168,8 @@ export const MoveList = memo(function MoveList({
 }: MoveListProps) {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const outline = useMemo(() => buildMoveOutline(events, snapshots), [events, snapshots]);
+  // Fired is `i <= reachedEventIndex`; the current mark skips untimed errors.
+  const currentIndex = currentEventIndex(events, reachedEventIndex);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   // One Tab stop for every control in the list; the hook's observer survives
@@ -198,16 +206,16 @@ export const MoveList = memo(function MoveList({
   useEffect(() => {
     if (!playing || followPausedRef.current) return;
     const list = listRef.current!;
-    if (reachedEventIndex < 0) {
+    if (currentIndex < 0) {
       list.scrollTop = 0;
       return;
     }
-    scrollEviIntoView(list, reachedEventIndex);
-  }, [reachedEventIndex, playing]);
+    scrollEviIntoView(list, currentIndex);
+  }, [currentIndex, playing]);
 
   const stateClass = (i: number) => {
-    if (i === reachedEventIndex) return 'past current';
-    return i < reachedEventIndex ? 'past' : '';
+    if (i === currentIndex) return 'past current';
+    return i <= reachedEventIndex ? 'past' : '';
   };
   const restoreLineFocus = useCallback(
     (line: number) => setFocusRequest({ kind: 'line', line }),
@@ -259,23 +267,29 @@ export const MoveList = memo(function MoveList({
     </span>
   );
 
-  const markDot = (i: number, markKind: MarkerKind, e: TimelineEvent, body: string) => {
+  // One seek target per mark: the kind's dot plus its inline `markLabel`.
+  const markSeek = (i: number, markKind: MarkerKind, e: TimelineEvent, body: string) => {
     const kind = markerKindFor(markKind, e.line, errorLines);
-    const dot = (
+    const seek = (
       <button
         type="button"
-        className={`pgn-dot ${stateClass(i)}`}
-        data-kind={kind}
-        data-form={markerForms[kind]}
+        className={`pgn-seek ${stateClass(i)}`}
         data-evi={i}
-        aria-current={i === reachedEventIndex ? 'step' : undefined}
-        style={{ color: markerColors[kind] }}
+        aria-current={i === currentIndex ? 'step' : undefined}
         title={`${fmtTime(e.t, 'auto')} · ${body}${kind === 'err' ? ' · script error' : ''}`}
         aria-label={`Seek to ${fmtTime(e.t, 'auto')}: ${body}${kind === 'err' ? ' (script error)' : ''}`}
         onClick={() => onSeek(e.t)}
-      />
+      >
+        <span
+          className="pgn-dot"
+          data-kind={kind}
+          data-form={markerForms[kind]}
+          style={{ color: markerColors[kind] }}
+        />
+        <span className="pgn-label">{markLabel(e)}</span>
+      </button>
     );
-    return tok(`m${i}`, dot, e.line, e.t, body, markKind === 'err' ? { chip: false } : undefined);
+    return tok(`m${i}`, seek, e.line, e.t, body, markKind === 'err' ? { chip: false } : undefined);
   };
 
   // The quality mark takes `annotationMarkColors` inline, except on the
@@ -295,7 +309,7 @@ export const MoveList = memo(function MoveList({
         type="button"
         className={`${className} ${stateClass(i)}${hasError ? ' has-error' : ''}`}
         data-evi={i}
-        aria-current={i === reachedEventIndex ? 'step' : undefined}
+        aria-current={i === currentIndex ? 'step' : undefined}
         title={hasError ? 'This line has a script error' : plainTitle}
         aria-label={`Seek to ${fmtTime(e.t, 'auto')}: ${e.san}${hasError ? ' (script error)' : ''}`}
         onClick={() => onSeek(e.t)}
@@ -305,7 +319,7 @@ export const MoveList = memo(function MoveList({
         {annotation && (
           <span
             className="pgn-annot"
-            style={i === reachedEventIndex ? undefined : { color: annotationMarkColors[annotation] }}
+            style={i === currentIndex ? undefined : { color: annotationMarkColors[annotation] }}
           >
             {mark}
           </span>
@@ -318,7 +332,7 @@ export const MoveList = memo(function MoveList({
   // re-render keeps an open time chip mounted.
   const mark = (i: number) => {
     const e = events[i];
-    return 'error' in e ? markDot(i, 'err', e, e.error) : markDot(i, e.kind, e, eventBody(e));
+    return 'error' in e ? markSeek(i, 'err', e, e.error) : markSeek(i, e.kind, e, eventBody(e));
   };
   const cell = (c: OutlineCell | null, empty: string) => {
     if (!c) return <span className="pgn-cell pgn-gap">{empty}</span>;
@@ -373,7 +387,7 @@ export const MoveList = memo(function MoveList({
             type="button"
             className={`pgn-ret ${stateClass(i)}`}
             data-evi={i}
-            aria-current={i === reachedEventIndex ? 'step' : undefined}
+            aria-current={i === currentIndex ? 'step' : undefined}
             title={`${fmtTime(e.t, 'auto')} · back to main line`}
             aria-label={`Seek to ${fmtTime(e.t, 'auto')}: end variation`}
             onClick={() => onSeek(e.t)}
@@ -422,7 +436,7 @@ export const MoveList = memo(function MoveList({
               type="button"
               className="pgn-err-seek"
               data-evi={b.i}
-              aria-current={b.i === reachedEventIndex ? 'step' : undefined}
+              aria-current={b.i === currentIndex ? 'step' : undefined}
               onClick={() => onSeek(e.t)}
             >
               <span className="err-line">L{e.line}</span>
@@ -441,7 +455,7 @@ export const MoveList = memo(function MoveList({
               type="button"
               className="pgn-divider-seek"
               data-evi={b.i}
-              aria-current={b.i === reachedEventIndex ? 'step' : undefined}
+              aria-current={b.i === currentIndex ? 'step' : undefined}
               aria-label={`Seek to ${fmtTime(e.t, 'auto')}: ${body}`}
               onClick={() => onSeek(e.t)}
             >

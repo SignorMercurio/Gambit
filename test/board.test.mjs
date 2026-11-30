@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareStyles, cssRule, axis } from './css.mjs';
+import { bareStyles, cssRule, axis, contrast } from './css.mjs';
 import { load } from './support.mjs';
 
 const {
@@ -162,22 +162,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
 test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp', async () => {
   // Two color tables, because the board and the panel are different grounds;
   // TypeScript's `Record<MoveAnnotation, string>` already keeps both exhaustive.
-  const channel = (c) => {
-    const n = c / 255;
-    return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = (hex) => {
-    const n = parseInt(hex.slice(1), 16);
-    return (
-      0.2126 * channel((n >> 16) & 255) +
-      0.7152 * channel((n >> 8) & 255) +
-      0.0722 * channel(n & 255)
-    );
-  };
-  const contrast = (a, b) => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (hi + 0.05) / (lo + 0.05);
-  };
   // A broken ratio function passes every floor by inventing large numbers, so
   // pin two spec-fixed pairs; the max alone would pass a degenerate function.
   assert.equal(contrast('#ffffff', '#000000').toFixed(2), '21.00');

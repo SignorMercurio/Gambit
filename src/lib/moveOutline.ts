@@ -1,10 +1,34 @@
 // The Moves view's structure, derived once from the event stream: numbered
-// mainline rows, variation flows, and the blocks between them. Pure data —
-// every number below is an index into `events` — so `MoveList` only renders,
-// and the layout rules are testable without a DOM.
+// mainline rows, variation flows, and the blocks between them, plus the short
+// inline label each non-move event shows beside its dot. Pure data — every
+// number below is an index into `events` — so `MoveList` only renders, and the
+// layout rules are testable without a DOM.
 
 import type { TimelineEvent } from './timeline';
 import type { StructureSnapshot } from './world';
+
+// What a mark shows inline: the event's argument in script terms (squares, an
+// arrow, the question), or its command word when it has none. It is a glance
+// label, so it stays terse; `eventBody` remains the full description that
+// tooltips and aria-labels read. A parse error shows the line it sits on.
+export function markLabel(e: TimelineEvent): string {
+  if ('error' in e) return `L${e.line}`;
+  const pin = 'pinned' in e && e.pinned ? ' pin' : '';
+  switch (e.kind) {
+    case 'highlight':
+      return e.squares.join(' ') + pin;
+    case 'arrow':
+      return `${e.from}→${e.to}${pin}`;
+    case 'replay':
+      return e.step != null ? `replay ${e.step}s` : 'replay';
+    case 'ask':
+      return e.text;
+    case 'mainline':
+      return 'ml';
+    default:
+      return e.kind;
+  }
+}
 
 // A mainline move and the annotation events that follow it.
 export type OutlineCell = { move: number; marks: number[] };

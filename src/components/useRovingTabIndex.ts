@@ -5,6 +5,8 @@
 // The cursor lives in a ref and tabIndex is written imperatively, so an arrow
 // press never re-renders the subtree. Controls must render WITHOUT a tabIndex
 // prop: the hook owns the attribute, and a rendered prop resets it on remount.
+// The one exception is a control that is not natively focusable (a disabled
+// menu item on a div): it renders a static -1, without which it has no stop.
 //
 // A childList MutationObserver re-asserts the single stop, because controls
 // can mount or unmount without the parent re-rendering.

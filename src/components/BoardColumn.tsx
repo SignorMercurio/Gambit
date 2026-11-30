@@ -2,7 +2,7 @@
 // one subtree that follows the playback clock frame by frame; `App` and the
 // editor panel re-render only when state or the reached event changes.
 
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AskCard } from './AskCard';
 import { Board } from './Board';
 import { useRovingTabIndex } from './useRovingTabIndex';
@@ -10,10 +10,10 @@ import type { BoardOrientation } from '../lib/boardOrientation';
 import type { GameState } from '../lib/chess';
 import { useClockTime, type Clock } from '../lib/clock';
 import { moveSoundKey, useMoveSound } from '../lib/moveSound';
-import { timelineTicks } from '../lib/playback';
+import { nearestPin, timelineTicks } from '../lib/playback';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
-import { activeAskAt, fmtTime, type TimelineEvent } from '../lib/timeline';
-import { markerColors, markerForms, markerKindFor } from '../lib/tokens';
+import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
+import { markerColors, markerForms, markerKindFor, markerLanes } from '../lib/tokens';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
@@ -60,11 +60,134 @@ const REWIND_GLYPH = (
 
 const SPEEDS = [0.5, 1, 2, 4];
 
+// A pointer press lands on whichever pin's hit box is DOM-last, so it is
+// re-aimed at the pin nearest in x within the hit pin's lane. The hit box
+// bounds the snap distance: a press outside every box reaches the scrubber.
+function aimedPin(pin: HTMLElement, clientX: number): HTMLElement {
+  const lane = Array.from(
+    pin.parentElement?.querySelectorAll<HTMLElement>(
+      `.marker[data-lane='${pin.dataset.lane}']`,
+    ) ?? [],
+  );
+  const centers = lane.map((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
+  });
+  return lane[nearestPin(centers, clientX)] ?? pin;
+}
+
+// What the transport keymap reads from a key event; the window's native event
+// and the scrub range's React event both satisfy it.
+export type TransportKey = {
+  code: string;
+  repeat: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  ctrlKey: boolean;
+};
+
 const PLAY_LABELS: Record<PlayState, string> = {
   play: 'Play',
   pause: 'Pause',
   replay: 'Restart playback',
 };
+
+// The time readout. Its current time is click-to-edit, like a Moves time chip:
+// Enter or blur seeks the typed time (anything `parseTime` reads) clamped to
+// 0…duration, Escape cancels, and an unparseable value never seeks but flashes
+// vermillion. The clock runs on underneath; the input holds its own text and
+// keeps the text's box, `ch`-sized to it.
+const TimeReadout = memo(function TimeReadout({
+  clock,
+  nowText,
+  totText,
+  duration,
+}: {
+  clock: Clock;
+  nowText: string;
+  totText: string;
+  duration: number;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState('');
+  // A rejected seek flashes the time; the class clears on animationend.
+  const [rejected, setRejected] = useState(false);
+  const cancelled = useRef(false);
+  const restoreFocus = useRef(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Opening focuses and selects the prefill; Enter or Escape hands focus back
+  // to the time (a click elsewhere keeps its own focus).
+  useEffect(() => {
+    if (editing) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [editing]);
+
+  return (
+    <div className="time-readout">
+      {editing ? (
+        <input
+          ref={inputRef}
+          className="t-now"
+          value={val}
+          spellCheck={false}
+          aria-label="Seek to time"
+          style={{ width: `${nowText.length}ch` }}
+          onChange={(e) => setVal(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              // Focus returns to the time button before this key's keypress,
+              // which would otherwise click it and reopen the editor.
+              e.preventDefault();
+              restoreFocus.current = true;
+              e.currentTarget.blur();
+            } else if (e.key === 'Escape') {
+              // Escape cancels the edit only; on the window it leaves Present.
+              e.stopPropagation();
+              cancelled.current = true;
+              restoreFocus.current = true;
+              e.currentTarget.blur();
+            }
+          }}
+          onBlur={() => {
+            setEditing(false);
+            const trimmed = val.trim();
+            if (cancelled.current || trimmed === '') return;
+            const parsed = parseTime(trimmed);
+            if (Number.isFinite(parsed)) clock.set(Math.min(duration, Math.max(0, parsed)));
+            else setRejected(true);
+          }}
+        />
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          className={`t-now${rejected ? ' chip-rejected' : ''}`}
+          title="Edit to seek"
+          aria-label={`Current time ${nowText} of ${totText}. Edit to seek.`}
+          onAnimationEnd={() => setRejected(false)}
+          onClick={() => {
+            cancelled.current = false;
+            setRejected(false);
+            setVal(nowText);
+            setEditing(true);
+          }}
+        >
+          {nowText}
+        </button>
+      )}
+      <span className="t-sep" aria-hidden="true">/</span>
+      <span className="t-tot" aria-hidden="true">{totText}</span>
+    </div>
+  );
+});
 
 type BoardColumnProps = {
   clock: Clock;
@@ -82,7 +205,7 @@ type BoardColumnProps = {
   playing: boolean;
   onPauseToggle: () => void;
   onSeek: (t: number) => void;
-  onTransportKey: (e: { code: string; repeat: boolean }) => boolean;
+  onTransportKey: (e: TransportKey) => boolean;
   speed: number;
   onSpeed: (speed: number) => void;
   moveSoundOn: boolean;
@@ -113,6 +236,27 @@ export function BoardColumn(p: BoardColumnProps) {
   const activeSubtitleText = activeSubtitle ? formatSubtitleText(activeSubtitle.text) : '';
   // A live question card takes the subtitle strip; an overlapping cue yields.
   const activeAsk = activeAskAt(asks, time);
+
+  // The strip is as tall as the tallest cue or question it will ever show:
+  // every one is laid out, hidden, in the live cue's own grid cell, so the
+  // track's height is a property of the files, never of the playhead.
+  // Two memos: `asks` is rebuilt on every script edit, the cues only when the
+  // SRT changes, and a long SRT is the expensive half.
+  const sizerCues = useMemo(
+    () => subtitleCues.map((cue, i) => <p key={i}>{formatSubtitleText(cue.text)}</p>),
+    [subtitleCues],
+  );
+  const subtitleSizer = useMemo(
+    () => (
+      <div className="subtitle-sizer" aria-hidden="true">
+        {sizerCues}
+        {asks.map((ask, i) =>
+          ask.kind === 'ask' ? <AskCard key={i} ask={ask} time={ask.t} /> : null,
+        )}
+      </div>
+    ),
+    [sizerCues, asks],
+  );
 
   // Clock-independent rows are memoized so a tick skips them.
   const tickRow = useMemo(
@@ -170,9 +314,24 @@ export function BoardColumn(p: BoardColumnProps) {
   // pins, Tab leaves the row.
   const pinsRoving = useRovingTabIndex<HTMLDivElement>('.marker');
 
-  // Error lines pin too, so a broken line can be seen and sought.
-  const timelinePins = useMemo(
-    () => (
+  // The pin under the pointer's aim, marked `data-aim` for the hover growth.
+  // Imperative, like the roving stop, so pointer motion never re-renders.
+  const aimRef = useRef<HTMLElement | null>(null);
+
+  // Error lines pin too, so a broken line can be seen and sought. Pins stay in
+  // time order in one toolbar; `data-lane` only places them.
+  const timelinePins = useMemo(() => {
+    const setAim = (pin: HTMLElement | null) => {
+      if (aimRef.current === pin) return;
+      aimRef.current?.removeAttribute('data-aim');
+      pin?.setAttribute('data-aim', '');
+      aimRef.current = pin;
+    };
+    const pinAt = (ev: React.PointerEvent | React.MouseEvent) => {
+      const pin = (ev.target as Element).closest<HTMLElement>('.marker');
+      return pin && aimedPin(pin, ev.clientX);
+    };
+    return (
       <div
         className="timeline-pins"
         role="toolbar"
@@ -181,6 +340,16 @@ export function BoardColumn(p: BoardColumnProps) {
         ref={pinsRoving.ref}
         onKeyDown={pinsRoving.onKeyDown}
         onFocus={pinsRoving.onFocus}
+        onPointerMove={(ev) => setAim(pinAt(ev))}
+        onPointerLeave={() => setAim(null)}
+        onClick={(ev) => {
+          // detail 0 is a keyboard activation: the focused pin, not an aim.
+          const pin =
+            ev.detail === 0
+              ? (ev.target as Element).closest<HTMLElement>('.marker')
+              : pinAt(ev);
+          if (pin) onSeek(Number(pin.dataset.t));
+        }}
       >
         {events.map((e, i) => {
           // Parse errors are error events; runtime errors (illegal SAN, bad
@@ -193,13 +362,14 @@ export function BoardColumn(p: BoardColumnProps) {
               key={i}
               className="marker"
               data-form={markerForms[kind]}
+              data-lane={markerLanes[kind]}
+              data-t={e.t}
               title={isErr ? `L${e.line} ${e.raw} — script error` : e.raw}
               aria-label={
                 isErr
                   ? `Seek to ${fmtTime(e.t, 'auto')}: script error, line ${e.line}: ${e.raw}`
                   : `Seek to ${fmtTime(e.t, 'auto')}: ${e.raw}`
               }
-              onClick={() => onSeek(e.t)}
               style={{
                 left: `${(e.t / duration) * 100}%`,
                 color: markerColors[kind],
@@ -208,9 +378,8 @@ export function BoardColumn(p: BoardColumnProps) {
           );
         })}
       </div>
-    ),
-    [events, errorLines, duration, onSeek, pinsRoving],
-  );
+    );
+  }, [events, errorLines, duration, onSeek, pinsRoving]);
 
   return (
     <div className="board-col">
@@ -244,6 +413,7 @@ export function BoardColumn(p: BoardColumnProps) {
         aria-atomic="true"
       >
         {activeAsk ? <AskCard ask={activeAsk} time={time} /> : <p>{activeSubtitleText}</p>}
+        {subtitleSizer}
       </div>
 
       <div className="controls" role="group" aria-label="Playback controls">
@@ -266,14 +436,7 @@ export function BoardColumn(p: BoardColumnProps) {
           {REWIND_GLYPH}
         </button>
 
-        <div
-          className="time-readout"
-          aria-label={timeRangeText}
-        >
-          <span className="t-now">{currentTimeText}</span>
-          <span className="t-sep" aria-hidden="true">/</span>
-          <span className="t-tot">{durationText}</span>
-        </div>
+        <TimeReadout clock={clock} nowText={currentTimeText} totText={durationText} duration={duration} />
 
         <div className="timeline">
           {timelinePins}

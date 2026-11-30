@@ -107,7 +107,7 @@ test('an unclosed br and a stray ml are errors that reject nothing', async () =>
   const { events: unclosedBranchEvents, world: unclosedBranchWorld } =
     worldWithEvents('[00:01] br\n[00:02] e4');
   assert.equal(unclosedBranchWorld.scriptErrors[0].line, 1);
-  assert.match(unclosedBranchWorld.scriptErrors[0].error, /without matching 'mainline'/);
+  assert.match(unclosedBranchWorld.scriptErrors[0].error, /^br without matching ml$/);
   assert.deepEqual([...unclosedBranchWorld.rejectedEventIndexes], []);
   assert.deepEqual(
     buildMainline(
@@ -123,7 +123,7 @@ test('an unclosed br and a stray ml are errors that reject nothing', async () =>
   // stream encodes.
   const strayMainlineWorld = worldFrom('[00:01] e4\n[00:02] ml');
   assert.equal(strayMainlineWorld.scriptErrors[0].line, 2);
-  assert.match(strayMainlineWorld.scriptErrors[0].error, /without matching 'branch'/);
+  assert.match(strayMainlineWorld.scriptErrors[0].error, /^ml without matching br$/);
   assert.deepEqual([...strayMainlineWorld.rejectedEventIndexes], []);
 });
 

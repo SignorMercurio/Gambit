@@ -16,7 +16,7 @@ type CommandParse = (argument: string, word: string) => EventFields | string;
 export type CommandEntry = {
   // The canonical short token, also inserted for commands with no `via` route.
   token: string;
-  // One line for someone who never read the docs: the app's only syntax reference.
+  // One line for someone who never read the docs; both syntax surfaces show it.
   hint: string;
   // Where it is authored instead of being inserted from the menu.
   via?: string;
@@ -61,7 +61,7 @@ const bare =
 // arrow error rather than SAN.
 export function parseArrow(body: string): EventFields | string | null {
   const match = body.match(ARROW_RE);
-  if (!match) return /^arrow\b/i.test(body) ? 'invalid arrow' : null;
+  if (!match) return /^arrow\b/i.test(body) ? 'Invalid arrow' : null;
   return {
     kind: 'arrow',
     from: match[1].toLowerCase(),
@@ -79,7 +79,7 @@ const parseHighlight: CommandParse = (argument) => {
   }
   if (tokens.length === 0) return 'hl needs at least one square, like: hl e4 d5';
   const invalid = tokens.filter((sq) => !SQUARE_RE.test(sq));
-  if (invalid.length > 0) return `invalid highlight square: ${invalid.join(', ')}`;
+  if (invalid.length > 0) return `Invalid highlight square: ${invalid.join(', ')}`;
   return { kind: 'highlight', squares: [...new Set(tokens.map((sq) => sq.toLowerCase()))], pinned };
 };
 
@@ -89,7 +89,7 @@ const parseReplay: CommandParse = (argument) => {
   const step = /^\d+(?:\.\d)?$/.test(argument) ? Number(argument) : NaN;
   return step >= 0.1 && step <= 10
     ? { kind: 'replay', step }
-    : 'replay step must be 0.1–10 seconds in 0.1s increments';
+    : 'Replay step must be 0.1–10 seconds in 0.1s increments';
 };
 
 // The seconds come first so the question can be any text, digits included:
@@ -156,7 +156,7 @@ export const COMMANDS: readonly CommandEntry[] = [
     hint: 'Jump to an arbitrary position mid-script, given as a full FEN string.',
     via: 'Set a position in Setup, or type it in Text',
     words: ['fen', 'setfen'],
-    parse: (argument) => (argument ? { kind: 'fen', fen: argument } : 'missing FEN'),
+    parse: (argument) => (argument ? { kind: 'fen', fen: argument } : 'Missing FEN'),
   },
   {
     token: 'br',

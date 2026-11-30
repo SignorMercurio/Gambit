@@ -24,7 +24,7 @@ test('the latest-started active cue wins, falling back to a longer one', async (
 });
 
 test('malformed cues are reported by line and parsing carries on', async () => {
-  const missingBlank = 'missing blank line before subtitle cue';
+  const missingBlank = 'Missing blank line before subtitle cue';
   for (const [srt, texts, errors] of [
     [
       `1
@@ -45,7 +45,7 @@ broken
 Recovered`,
       ['Recovered'],
       [
-        { line: 1, error: 'invalid SRT timestamp' },
+        { line: 1, error: 'Invalid SRT timestamp' },
         { line: 4, error: missingBlank },
       ],
     ],
@@ -73,7 +73,7 @@ Look --> there`,
 00:00:02,000 --> 00:00:01,000
 text`,
       [],
-      [{ line: 1, error: 'invalid SRT timestamp' }],
+      [{ line: 1, error: 'Invalid SRT timestamp' }],
     ],
   ]) {
     const parsed = parseSrt(srt);
@@ -98,10 +98,10 @@ test('a BOM and CRLF line ends parse like the plain file', async () => {
 
 test('each malformed cue names its own problem', async () => {
   assert.deepEqual(parseSrt('00:00:02,000 --> 00:00:01,000\ntext').errors, [
-    { line: 1, error: 'invalid SRT time range' },
+    { line: 1, error: 'Invalid SRT time range' },
   ]);
   const emptyCue = parseSrt('1\n00:00:01,000 --> 00:00:02,000\n\n2\n00:00:03,000 --> 00:00:04,000\nok');
-  assert.deepEqual(emptyCue.errors, [{ line: 1, error: 'empty subtitle cue' }]);
+  assert.deepEqual(emptyCue.errors, [{ line: 1, error: 'Empty subtitle cue' }]);
   assert.deepEqual(emptyCue.cues.map((cue) => cue.text), ['ok']);
 });
 
@@ -109,7 +109,7 @@ test('oversized subtitle text is refused up front', async () => {
   // Parsing an oversized paste would stall every keystroke.
   assert.match(parseSrt('x'.repeat(1_000_001)).errors[0].error, /1,000,000-character limit/);
   assert.deepEqual(parseSrt('\n'.repeat(10_000)).errors, [
-    { line: 10_001, error: 'subtitle text exceeds the 10,000-line limit' },
+    { line: 10_001, error: 'Subtitle text exceeds the 10,000-line limit' },
   ]);
 });
 

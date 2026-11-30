@@ -1,4 +1,5 @@
-// Pure playback policies; they describe clock behavior, never own clock state.
+// Pure playback policies, ruler hit-testing and transport step targets
+// included; they describe clock behavior, never own clock state.
 
 // Formatters and generated script lines work in deciseconds; this bound keeps
 // `t * 10` an exact integer, far beyond any plausible recording.
@@ -41,6 +42,40 @@ export function landBetween(t: number, nextT?: number): number {
   );
 }
 
+// Fine transport step (Shift+←/→): to the next tenth on the decisecond grid the
+// readout shows, so every press moves the display by exactly 0.1s. Float ±0.1
+// would stick or skip a tenth (0.3 - 0.1 floors to 0.1); the epsilon absorbs
+// that noise in the playhead itself. Clamped to 0…duration.
+export function stepTenth(time: number, dir: -1 | 1, duration: number): number {
+  const deci = dir > 0 ? Math.floor(time * 10 + 1e-6) + 1 : Math.ceil(time * 10 - 1e-6) - 1;
+  return Math.min(duration, Math.max(0, deci / 10));
+}
+
+// Event step (Alt+←/→) over time-sorted events: the index to seek, or -1.
+// Next is the first event later than the playhead. Previous is the reached
+// event itself, unless the playhead is parked on it (from its timestamp
+// through its paused landing, `landBetween`), in which case it is the event
+// before. Events sharing a timestamp are one stop, named by its first index.
+export function stepEventIndex(
+  events: readonly { t: number }[],
+  time: number,
+  dir: -1 | 1,
+): number {
+  let after = 0;
+  while (after < events.length && events[after].t <= time) after++;
+  if (dir > 0) return after < events.length ? after : -1;
+  if (after === 0) return -1;
+  const reachedT = events[after - 1].t;
+  let targetT = reachedT;
+  if (time <= landBetween(reachedT, events[after]?.t)) {
+    let i = after - 1;
+    while (i >= 0 && events[i].t === reachedT) i--;
+    if (i < 0) return -1;
+    targetT = events[i].t;
+  }
+  return events.findIndex((e) => e.t === targetT);
+}
+
 const MAX_TIMELINE_TICKS = 24;
 
 function baseTickInterval(duration: number): number {
@@ -73,4 +108,16 @@ export function timelineTicks(duration: number): number[] {
     ticks.push(t <= MAX_SAFE_PLAYBACK_SECONDS ? Math.round(t * 10) / 10 : t);
   }
   return ticks;
+}
+
+// The ruler pin a pointer at `x` means: the nearest pin center in its lane,
+// the earlier on a tie. Pins overlap on a dense ruler, so the pin the browser
+// hit-tests (the DOM-last one) is not necessarily the one aimed at. Distance
+// is bounded by the pin's own hit box, which a press must land in first.
+export function nearestPin(centers: readonly number[], x: number): number {
+  let best = -1;
+  for (let i = 0; i < centers.length; i++) {
+    if (best === -1 || Math.abs(centers[i] - x) < Math.abs(centers[best] - x)) best = i;
+  }
+  return best;
 }

@@ -15,14 +15,40 @@ extend duration; neither drives the board.
   and arrow are invisible. `seekEvent` lands 0.5s past the event, clamped before the
   next one (`landBetween` in `src/lib/playback.ts`); gesture inserts use the same rule.
 
+## Transport Keys
+
+One keymap, `handleTransportKey` in `App.tsx`, serves the window listener and the
+scrub range (which parks focus after a scrub and would otherwise eat the arrows). The
+footer lists it.
+
+- Space toggles play / pause (restarts from the end).
+- ←/→ step 1s; Shift+←/→ step to the previous / next tenth on the readout's
+  decisecond grid (`stepTenth`), never float ±0.1, which would stick or skip a tenth.
+  Both clamp to 0…duration.
+- Alt+←/→ step to the previous / next event (`stepEventIndex`), landed through
+  `seekEvent`, so playing lands on the event and paused lands just past it. Next is
+  the first event later than the playhead. Previous is the reached event, unless the
+  playhead is parked on it (its timestamp through its `landBetween` landing); then it
+  is the event before. Events sharing a timestamp are one stop.
+- ⌘/Ctrl+arrows and Shift+Alt+arrows are not transport; they stay with the browser.
+- The window listener skips text entries and selects, an open `[role="menu"]` keeps
+  Space, and `[role="toolbar"]` / `[role="tablist"]` keep their arrows. Only Space and
+  modified arrows have their default prevented; plain arrows keep native scrolling.
+- Escape leaves Present from anywhere, unless a control stops it first (the insert
+  menu, the time readout's input).
+- The readout's current time is click-to-edit: Enter or blur seeks the typed time
+  (the Moves chips' `parseTime`) clamped to 0…duration with a plain `clock.set`, not an
+  event landing. An unparseable value never seeks and flashes the time vermillion.
+
 ## Subtitles And Narration
 
 - SRT input is independent of the chess script. Malformed cues are visible errors.
 - Cues extend playback duration when they outlast the script, and render below the
   board, never over it.
 - The cue is part of the recording artifact, not chrome: it is sized as a share of the
-  composed frame (~3.6%) and scales with it, so the 560px short-desktop frame gets a
-  smaller cue.
+  composed frame (~3.6%) and scales with it, so the 640px and 560px frames get
+  smaller cues. The track is sized by the tallest cue or question in the loaded
+  files (a hidden sizer in the strip), so it never changes height during playback.
 - `--subtitle-cue-size`, `--subtitle-track-height`, and present mode's floating-bar
   floor are one coupled set. Declare the first two together in every `:root` that
   redefines either. A one-line cue must fit the declared track, and the floor must

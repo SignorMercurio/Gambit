@@ -61,7 +61,8 @@ export function snapshotBoard(board: HTMLElement): { node: HTMLElement; dispose:
   return { node, dispose: () => holder.remove() };
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
+// The app's one file-download path, shared with the Script panel's Export.
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.download = filename;

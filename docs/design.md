@@ -23,9 +23,9 @@ The governing constraint (PRODUCT.md principle 1): the board is the visual prior
 
   The gesture preview must carry the `board-gesture-overlay` class (`BOARD_GESTURE_CLASS`), which the PNG export removes from its clone. Enforced by `the gesture preview carries the class a snapshot removes` in `test/board-export.test.mjs`.
 - Test arrows and highlights at the real board size, not in code review: they have to survive the downscale (PRODUCT.md principle 3).
-- Use stable dimensions for board overlays and transport controls so playback never shifts layout. Conditional chrome (the gesture `Undo`) grows into reserved space and never displaces its neighbours. Enforced by `Undo grows into reserved space` in `test/styles.test.mjs`.
+- Use stable dimensions for board overlays and transport controls so playback never shifts layout. Conditional chrome (the script header's `Undo`) grows into reserved space and never displaces its neighbours. Enforced by `Undo grows into reserved space` in `test/styles.test.mjs`.
 - Panel headings do not repeat the tab that owns them. Keep the `h2` as `sr-only` when something references it (`aria-labelledby`).
-- **The recording frame is an authored size.** 720px on ordinary 800–900px-tall laptops; only short desktop viewports (height ≤760px) use the 560px fallback (tiers: DESIGN.md §1). Prefer page scroll over shrinking a recording frame.
+- **The recording frame is an authored size.** 720px, stepping to 640px and 560px on shorter desktop viewports so the transport sits on first paint (tiers and thresholds: DESIGN.md §1). Below the smallest tier the page scrolls rather than shrinking further. The offline render re-declares 720px on `.app--render`, so its output never depends on the grabber's viewport.
   - `--artifact-fit-width` may only be the authored token or a literal size, in the base rule, every media query, and Present alike.
   - Any viewport-derived formula fails: `100dvh`, `100vh`, `90svh`, `clamp(400px, 90dvh, 720px)`, or indirection through another custom property holding one.
   - Enforced by `the recording frame is an authored size, never viewport-derived` and `breakpoint blocks keep the artifact on its authored track` in `test/styles.test.mjs`.

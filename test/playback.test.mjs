@@ -1,5 +1,5 @@
-// The clock store and clock policies: the ruler, the paused landing, and
-// duration ceilings.
+// The clock store and clock policies: the ruler, the paused landing, the
+// transport's fine and event steps, and duration ceilings.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,10 +9,24 @@ const {
   landBetween,
   MAX_SAFE_PLAYBACK_SECONDS,
   MAX_SCRIPT_TIMESTAMP_SECONDS,
+  nearestPin,
   playbackDuration,
+  stepEventIndex,
+  stepTenth,
   timelineTicks,
 } = await load('/src/lib/playback.ts');
 const { createClock } = await load('/src/lib/clock.ts');
+
+test('a ruler press seeks the nearest pin in its lane, not the DOM-last one', async () => {
+  // Overlapping hit boxes: the press lands on the last pin's box, but means
+  // whichever center it is closest to.
+  const centers = [100, 104, 106, 140];
+  assert.equal(nearestPin(centers, 101), 0);
+  assert.equal(nearestPin(centers, 105.5), 2);
+  assert.equal(nearestPin(centers, 130), 3);
+  assert.equal(nearestPin(centers, 102), 0, 'a tie goes to the earlier pin');
+  assert.equal(nearestPin([], 50), -1, 'an empty lane resolves to no pin');
+});
 
 test('timeline ticks stay readable and bounded', async () => {
   assert.deepEqual(timelineTicks(30), [0, 5, 10, 15, 20, 25, 30]);
@@ -41,6 +55,47 @@ test('a paused landing stays between events and inside the clock ceiling', async
     MAX_SAFE_PLAYBACK_SECONDS,
     'the authored ceiling reserves the full three-second script tail',
   );
+});
+
+test('an event step goes to the next later event, or back past the one the playhead is parked on', async () => {
+  assert.equal(stepEventIndex([], 5, 1), -1, 'an empty script has no next event');
+  assert.equal(stepEventIndex([], 5, -1), -1, 'an empty script has no previous event');
+
+  const events = [{ t: 1 }, { t: 3 }, { t: 3 }, { t: 6 }];
+  // Before the first event.
+  assert.equal(stepEventIndex(events, 0, 1), 0);
+  assert.equal(stepEventIndex(events, 0, -1), -1, 'nothing precedes the first event');
+
+  // Parked just past an event (a paused seek's landing) or exactly on it.
+  const parked = landBetween(3, 6);
+  assert.equal(stepEventIndex(events, parked, -1), 0, 'parked on an event steps to the one before');
+  assert.equal(stepEventIndex(events, 3, -1), 0, 'on the timestamp itself counts as parked');
+  assert.equal(stepEventIndex(events, parked, 1), 3, 'next is the first event later than the playhead');
+  assert.equal(stepEventIndex(events, landBetween(1, 3), -1), -1, 'parked on the first event has no previous');
+
+  // Far past an event: previous returns to that event first.
+  assert.equal(stepEventIndex(events, 5, -1), 1, 'far past an event, previous is that event');
+
+  // Events sharing a timestamp are one stop, named by its first index.
+  assert.equal(stepEventIndex(events, 2, 1), 1);
+  assert.equal(stepEventIndex(events, 1.5, 1), 1);
+
+  // The last event.
+  assert.equal(stepEventIndex(events, landBetween(6), 1), -1, 'nothing follows the last event');
+  assert.equal(stepEventIndex(events, landBetween(6), -1), 1);
+  assert.equal(stepEventIndex(events, 8, -1), 3, 'far past the last event, previous is the last event');
+});
+
+test('a fine step moves the shown time by exactly one tenth, inside 0…duration', async () => {
+  // Float ±0.1 would floor 0.3 - 0.1 to 0.1 on the readout.
+  let t = 0.3;
+  t = stepTenth(t, -1, 30);
+  assert.equal(Math.floor(t * 10), 2);
+  assert.equal(stepTenth(0.1 + 0.2, 1, 30), 0.4, 'float noise does not skip a tenth');
+  assert.equal(stepTenth(1.234, 1, 30), 1.3, 'off-grid time steps to the next tenth');
+  assert.equal(stepTenth(1.234, -1, 30), 1.2, 'off-grid time steps to the previous tenth');
+  assert.equal(stepTenth(0, -1, 30), 0);
+  assert.equal(stepTenth(29.95, 1, 30), 30);
 });
 
 test('the clock notifies subscribers only when the time changes', async () => {

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareStyles, cssRules, cssRule, cssNum, cssLengths, styleRegions, mediaRegions, axis } from './css.mjs';
+import { bareStyles, cssRules, cssRule, cssNum, cssLengths, styleRegions, mediaRegions, axis, contrast } from './css.mjs';
 
 
 test('the recording frame is an authored size, never viewport-derived', async () => {
@@ -43,10 +43,23 @@ test('breakpoint blocks keep the artifact on its authored track', async () => {
     /grid-template-columns:\s*var\(--artifact-fit-width\) minmax\(0,\s*1fr\)/,
     'the intermediate two-column band flexes the panel, never the artifact',
   );
+  // The desktop height tiers step the frame down in authored sizes so the
+  // transport stays on first paint; the 640 tier must precede the 560 tier it
+  // contains, or source order hands short laptops the larger frame.
   assert.match(
-    mediaBlock('(min-width: 1081px) and (max-height: 760px)'),
+    mediaBlock('(min-width: 1081px) and (max-height: 999px)'),
+    /--artifact-fit-width:\s*640px/,
+  );
+  assert.match(
+    mediaBlock('(min-width: 1081px) and (max-height: 887px)'),
     /--artifact-fit-width:\s*560px/,
   );
+  assert.ok(
+    bareStyles.indexOf('--artifact-fit-width: 640px') < bareStyles.indexOf('--artifact-fit-width: 560px'),
+    'the 640px tier is declared before the 560px tier',
+  );
+  // The offline render grabs the full frame from any viewport.
+  assert.match(cssRule('.app--render'), /--artifact-fit-width:\s*var\(--artifact-width\)/);
   mediaRuleMatches(
     '(max-width: 760px)',
     '.app--present .controls',
@@ -304,10 +317,11 @@ test('the scrub thumb sits on the rail', async () => {
       'the ruler rows and the thumb offset read the same tokens',
     );
 
-    // The thumb overhangs the rail, so the pin's hit extension must stop above
-    // the thumb, not just the rail.
-    const markerBottom = padTop + (pinRow + cssNum(cssRule('.marker'), 'height')) / 2;
-    const [, , insetBottom] = cssLengths(cssRule('.marker::before'), 'inset');
+    // The thumb overhangs the rail, so the lower lane's hit extension must stop
+    // above the thumb, not just the rail. Lower pins sit on the pin row's floor.
+    assert.match(cssRule(".marker[data-lane='lower']"), /bottom:\s*0[;\s}]/);
+    const markerBottom = padTop + pinRow;
+    const [, , insetBottom] = cssLengths(cssRule(".marker[data-lane='lower']::before"), 'inset');
     assert.ok(
       markerBottom - insetBottom <= railCenter - thumbSize / 2,
       'a pin hit target never covers the scrub thumb it sits above',
@@ -322,6 +336,49 @@ test('the scrub thumb sits on the rail', async () => {
   }
 });
 
+test('pin lanes split the pin row and their hit boxes never meet', async () => {
+  // Two lanes of `--tl-lane` inside `--tl-pin-row`; the gap is what is left.
+  const root = cssRule(':root');
+  const pinRow = cssNum(root, '--tl-pin-row');
+  const lane = cssNum(root, '--tl-lane');
+  assert.ok(pinRow - 2 * lane > 0, 'the two pin lanes keep a gap between them');
+  assert.match(cssRule('.marker'), /height:\s*var\(--tl-lane\)/, 'a pin fills its lane');
+  assert.match(cssRule(".marker[data-lane='upper']"), /top:\s*0[;\s}]/);
+
+  const pinWidth = cssNum(cssRule('.marker'), 'width');
+  const [upTop, upSide, upBottom] = cssLengths(cssRule(".marker[data-lane='upper']::before"), 'inset');
+  const [lowTop, lowSide] = cssLengths(cssRule(".marker[data-lane='lower']::before"), 'inset');
+  // Upper box bottom (from the row top) vs lower box top: they may touch, never overlap.
+  assert.ok(
+    lane - upBottom <= pinRow - lane + lowTop,
+    'an upper-lane hit box never reaches into the lower lane',
+  );
+  for (const side of [upSide, lowSide]) {
+    const width = pinWidth - 2 * side;
+    assert.ok(width >= 24, 'a pin hit box is at least 24px wide');
+    // Half the box is the farthest a press can snap to a pin.
+    assert.ok(width / 2 <= 13, 'a pin snaps a press from at most ~12px away');
+  }
+  assert.ok(lane - upTop - upBottom >= 24, 'the upper-lane hit box clears the 24px floor');
+  // The hover growth scales the pin, so the box counter-scales to stay put.
+  assert.match(
+    cssRule('.marker::before'),
+    /transform:\s*scaleY\(calc\(1 \/ var\(--marker-grow, 1\)\)\)/,
+    'a growing pin keeps its hit box fixed',
+  );
+});
+
+// WCAG contrast of a rule's `color` token against a backdrop. The variation
+// inset (tonal-white-04 over the panel) composites to #31384c, the lightest
+// surface Moves text sits on.
+const VARIATION_INSET = '#31384c';
+const ink = (rule) => {
+  const token = rule.match(/[;{\s]color:\s*var\((--[\w-]+)\)/)?.[1];
+  const hex = bareStyles.match(new RegExp(`${token}:\\s*(#[a-fA-F0-9]{6})`))?.[1];
+  assert.ok(hex, 'a label ink resolves to a palette color');
+  return hex;
+};
+
 test('time chips keep their contrast on the variation inset', async () => {
   // The variation inset is the lighter of the chip's two backdrops, so any
   // opacity fade breaks the 4.5:1 body floor there first.
@@ -330,13 +387,55 @@ test('time chips keep their contrast on the variation inset', async () => {
     /\.pgn-time-edit\s*\{[^}]*opacity:/,
     'the time chip earns its quiet from its token and size, never a contrast-eating fade',
   );
+  // The resting ink is too dim there, so chips inside the inset take their own.
+  const ratio = contrast(ink(cssRule('.pgn-var .pgn-time-edit')), VARIATION_INSET);
+  assert.ok(ratio >= 4.5, `a chip inside a variation holds 4.5:1 (${ratio.toFixed(2)}:1)`);
+});
+
+test('a resting time chip keeps its box, and only its fill changes', async () => {
+  // The pill appears on hover / focus-visible without moving a neighbour, so
+  // every state rule may repaint the chip but never resize it.
+  assert.match(cssRule('.pgn-time-edit'), /background:\s*transparent/, 'the chip rests as text');
+  const stateRules = bareStyles.match(
+    /[^{}]*(?:\.pgn-time-edit:(?:hover|focus-visible)|\)\s*>\s*\.pgn-time-edit)[^{]*\{[^}]*\}/g,
+  );
+  assert.ok(stateRules?.length >= 2, 'the chip has hover and focus-visible pill rules');
+  for (const rule of stateRules) {
+    const props = [...rule.slice(rule.indexOf('{')).matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]);
+    assert.ok(
+      props.every((p) => p === 'background' || p === 'color'),
+      `a chip state repaints, never resizes (found ${props.join(', ')})`,
+    );
+  }
+});
+
+test('an event token never breaks apart, and its row wraps instead', async () => {
+  const tok = cssRule('.pgn-tok');
+  assert.match(tok, /display:\s*inline-flex/, 'a token is one inline-flex group');
+  assert.doesNotMatch(tok, /flex-wrap:\s*wrap/, 'nothing wraps inside a token');
+  assert.match(cssRule('.pgn-label'), /white-space:\s*nowrap/, 'a label truncates, never wraps');
+  for (const row of ['.pgn-cell', '.pgn-marks']) {
+    // The orphan row (marks before the first move) included: on a phone it
+    // otherwise pushes the panel sideways.
+    assert.match(cssRule(row), /flex-wrap:\s*wrap/, `${row} wraps between tokens`);
+  }
+});
+
+test('mark labels hold body contrast below the move ink', async () => {
+  // Unreached and reached; the variation inset is the lighter backdrop.
+  for (const sel of ['.pgn-seek', '.pgn-seek.past']) {
+    const ratio = contrast(ink(cssRule(sel)), VARIATION_INSET);
+    assert.ok(ratio >= 4.5, `${sel} label holds 4.5:1 on the variation inset (${ratio.toFixed(2)}:1)`);
+  }
+  // Hierarchy by size: a label never outgrows a mainline move.
+  assert.ok(cssNum(cssRule('.pgn-seek'), 'font-size') < cssNum(cssRule('.pgn-mv'), 'font-size'));
 });
 
 test('editor controls keep the 24px hit floor', async () => {
   // WCAG 2.5.8 via transparent ::before extensions, so the visible pills stay
   // small. Each must grow outward (no inset positive, one negative). Three are
   // sized by font metrics, so this pins the mechanism, not the number.
-  const HIT_EXTENSIONS = ['.pgn-mv', '.pgn-ret', '.pgn-time-edit', '.pgn-x'];
+  const HIT_EXTENSIONS = ['.pgn-mv', '.pgn-ret', '.pgn-seek', '.pgn-time-edit', '.pgn-x', '.upload-btn', '.err-jump', '.t-now'];
   for (const sel of HIT_EXTENSIONS) {
     // `[^{]*` spans a grouped selector — .pgn-mv::before shares its rule.
     const rule = bareStyles.match(
@@ -360,6 +459,39 @@ test('editor controls keep the 24px hit floor', async () => {
         `the row × clears the 24px floor on ${axis}`,
       );
     }
+  }
+  {
+    // A mark's seek button (dot + label) is a declared 16px line, so its
+    // block-axis target is arithmetic; its width grows with the label.
+    const [padBlock] = cssLengths(cssRule('.pgn-seek::before'), 'inset');
+    assert.ok(
+      cssNum(cssRule('.pgn-seek'), 'height') - 2 * padBlock >= 24,
+      'a mark seek target clears the 24px floor',
+    );
+  }
+  {
+    // Header file actions (Undo, Import, Export) share `.upload-btn`'s
+    // declared 28px height.
+    const [padBlock] = cssLengths(cssRule('.upload-btn::before'), 'inset');
+    assert.ok(
+      cssNum(cssRule('.upload-btn', 'height'), 'height') - 2 * padBlock >= 24,
+      'the header file actions clear the 24px floor',
+    );
+  }
+  {
+    // The errors band's jump tag is one line of row type, so its target is
+    // arithmetic: it must reach 24px and stop at the row pitch, or adjacent
+    // tags' targets overlap.
+    const row = cssRule('.err-row');
+    const line = cssNum(row, 'font-size') * cssNum(row, 'line-height');
+    const [rowPadBlock] = cssLengths(row, 'padding');
+    const [padBlock] = cssLengths(cssRule('.err-jump::before'), 'inset');
+    const target = line - 2 * padBlock;
+    assert.ok(target >= 24, `the error-row jump tag clears the 24px floor (${target}px)`);
+    assert.ok(
+      target <= line + 2 * rowPadBlock,
+      'the error-row jump tag stops at the row pitch, so neighbouring tags never overlap',
+    );
   }
   {
     // The toggle's height is declared, so its vertical target is arithmetic.
@@ -428,13 +560,32 @@ test('editor controls keep the 24px hit floor', async () => {
 });
 
 test('Undo grows into reserved space', async () => {
-  // Undo appears the instant a board gesture lands; Import pinned right keeps
-  // the row from moving under the cursor.
+  // Undo appears the instant an edit lands; the Import / Export pair pinned
+  // right keeps the row from moving under the cursor. Import leads the pair,
+  // so it alone carries the auto margin: a second one would split the pair
+  // and let Undo's arrival move Export.
   assert.match(
     bareStyles,
     /\.panel-title-row \.import-btn\s*\{[^}]*margin-left:\s*auto/,
     'Import stays pinned right so a transient Undo cannot shove the row',
   );
+  assert.doesNotMatch(
+    bareStyles,
+    /\.panel-title-row \.(?:export-btn|undo-btn|subtitle-file)\s*\{[^}]*margin-(?:left|inline)/,
+    'only Import carries the auto margin that pins the file actions right',
+  );
+  // Where the header turns into a grid (phones), auto-placement would slide
+  // Import and Export into Undo's cell whenever Undo is absent.
+  for (const region of mediaRegions) {
+    if (!/\.panel-title-row > \.subtitle-actions\s*\{[^}]*display:\s*grid/.test(region.css)) continue;
+    for (const control of ['view-toggle', 'undo-btn', 'import-btn', 'export-btn']) {
+      assert.match(
+        region.css,
+        new RegExp(`\\.panel-title-row \\.${control}\\s*\\{[^}]*grid-area:`),
+        `${region.query} places .${control} in a fixed header cell`,
+      );
+    }
+  }
 });
 
 test("the mind's-eye void is not a CSS fill swap", async () => {

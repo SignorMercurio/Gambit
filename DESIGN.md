@@ -162,10 +162,15 @@ The system rejects the chess.com palette everywhere it draws (the move-quality m
 
 **Layout tiers.**
 - **≥1381px wide:** the side panel rests at `clamp(560px, 32vw, 620px)` inside the centered workspace.
-- **1241–1380px:** two columns; the workspace goes full width and the panel flexes into what the board leaves (568→429px), so 1280×800 keeps the transport on first paint.
+- **1241–1380px:** two columns; the workspace goes full width and the panel flexes into what the board leaves (429px at worst: 1241px wide on the 720px frame).
 - **≤1240px:** the panel stacks under the board.
 
-In every tier the artifact keeps its 720px size on ordinary laptop heights: the panel yields, never the board. Only short desktop viewports (width ≥1081px, height ≤760px) use the 560px fallback; elsewhere the page scrolls rather than shrinking the frame. The `max-height` 1040/920/840px tiers tighten chrome only. The code invariant and its test: [docs/design.md](docs/design.md).
+**Frame tiers (width ≥1081px).** The recording frame is one of three authored sizes, picked by viewport height so the board, a one-line cue, and the console sit on first paint without scrolling:
+- **≥1000px tall:** 720px.
+- **888–999px:** 640px.
+- **≤887px:** 560px. Below ~780px the page scrolls rather than shrinking further.
+
+Horizontally the panel yields, never the board. The cue scales with the frame (29 / 26 / 22px). The thresholds are measured against the composed column (padding, header, frame, cue track, console), not derived: retune them when chrome height changes. A file whose cues wrap to two lines adds a line to the track (Subtitle Track, §5) and can push the console's lower edge past the fold near a tier's floor. Below 1081px wide the frame stays 720px (width caps shrink it on phones) and the page scrolls. The `max-height` 1040/920/840px tiers tighten chrome only. The offline render (`?render`) always takes 720px, whatever viewport the grabber opens. The code invariant and its test: [docs/design.md](docs/design.md).
 
 The console spans the full workspace width under the board and panel. The panel breathes at 14–24px gaps; its header uses a compact uppercase scale so it never competes with the events below.
 
@@ -205,7 +210,7 @@ The annotation pens have two stops: a light **board stop** for overlays on the a
 - **Sodium Chalk** (`#e8ecf5`, `~oklch(93% 0.012 261)`). Primary text.
 - **Rim-Light Pewter** (`#c8d0e6`, `~oklch(83% 0.025 261)`). Secondary text, panel titles, ghost glyphs, `br`/`ml` pins.
 - **Foley Pewter** (`#aab3cf`). Resting tab labels.
-- **Foley Slate** (`#8d97b3`, `~oklch(63% 0.035 263)`). Muted text (hints, footer, ticks, time chips). The muted floor: ≥4.5:1 on every surface it sits on.
+- **Foley Slate** (`#8d97b3`, `~oklch(63% 0.035 263)`). Muted text (hints, footer, ticks, time chips). The muted floor: ≥4.5:1 on every surface it sits on, which excludes the variation inset (4.0:1): text there steps up to foley-pewter.
 - **Stage Mist** (`#6b7596`, `~oklch(50% 0.04 263)`). Non-text only (default pin ink); below AA at small sizes.
 - **Clear Marker** (`#9b9b9b`). Clear pins and dots.
 
@@ -226,7 +231,7 @@ The annotation pens have two stops: a light **board stop** for overlays on the a
 A literal that does **not** decompose to a palette color is a bug; new base hues go through the palette.
 
 **Board Marks: flood vs ring.** The last move and the authored `hl` are both amber, so they differ in form:
-- **Last move floods** its two squares in the board stop: 42% alpha on cream, 52% on blue (lower stops reading as amber at 480p).
+- **Last move floods** its two squares in the board stop: 42% alpha on cream, 72% on blue. Blue is amber's near-complement, so a lower stop mixes to grey-khaki rather than amber; higher flattens the square into its cream neighbour's flood.
 - **`hl` rings** its square in the marker stop at full opacity: a circle, radius 43% of a square, stroke 6%.
 - **Frequency picks the distinctive form.** The last move marks two squares every move, one usually empty; a ring there becomes noise and reads as a selection box. `hl` is rare and aimed.
 - **A circle, never a rounded-rect outline:** anything restating the square's geometry reads as selection UI.
@@ -259,7 +264,7 @@ Both are OFL-1.1; `public/licenses/LICENSE-fonts.txt` must travel with them. The
 - **Body** (Mono, 500, 12.5px, lh 1.7): editor, error rows. Move-list mainline moves 13px/600 (15px/600 in Present).
 - **Caption** (Mono, 500–600, 11.5px): hints, footer, FEN input, variation flows, speed segments, inline error rows.
 - **Label** (Mono, 500–700, 10.5px): the floor — ticks, time chips, filenames, move-number rail. Smaller aliases at 480p; re-check Lilex's x-height here before lowering it.
-- **Subtitle** (CJK-first stack ending in Schibsted, 600, 29px, lh 1.36; 26px at ≤600px wide; 22px on the 560px frame): subtitle strip only. Follows the recording frame, not the chrome scale.
+- **Subtitle** (CJK-first stack ending in Schibsted, 600, 29px, lh 1.36; 26px on the 640px frame and at ≤600px wide; 22px on the 560px frame): subtitle strip only. Follows the recording frame, not the chrome scale.
 
 ### Named Rules
 
@@ -308,6 +313,8 @@ Only these cast shadows:
 
 **Secondary (Rewind, future ctrl-buttons).** 36×36, `rgba(255,255,255,0.06)`, `rim-light-pewter` glyph, 10px radius. Hover `rgba(255,255,255,0.12)` + `sodium-chalk`, no transform. Rewind returns to 0 and keeps the play state.
 
+**Time readout.** `current / total`, Numeric type, `min-width` sized for `mm:ss.t / mm:ss.t`. The current time is a button that edits like a Moves time chip: click or Enter swaps in a mono input of the same box (`ch`-wide, shared 3px bleed, the text's own line height), prefilled and selected. Enter or blur seeks the typed time (`1:15.2`, `75.2`, `01:15`) clamped to the duration, Escape cancels (and does not leave Present), and an unparseable value never seeks: the time flashes vermillion like a rejected chip. The clock runs on underneath. Works in Present too. Hover pill `tonal-white-10`; `::before` lifts the hit target to the 24px floor.
+
 **Speed selector.** Four mono segments in a stagewell-black 28% track (10px radius, 1px `--line-faint` inset ring, 3px padding). Segment: `5px 9px`, `rounded.xs`, Lilex 11.5px / 600; resting `foley-slate`, active `sodium-chalk` on `rgba(255,255,255,0.12)`.
 
 **Move-sound toggle.** One `SFX` button sharing the speed selector's track (both are recording preferences).
@@ -339,7 +346,14 @@ Pins and seek dots use the marker stops (§2) from `markerColors` (`src/lib/toke
 - Forms paint as background layers, never `clip-path`, which would clip the `::before` hit target.
 - Dots: highlight and `rp` square off (1.5px radius), arrow points, hollow forms (`cl`, `ask`) ring; moves have no dot.
 
-Enforced by `two kinds that share a color differ in form` and `every marker form has a stylesheet rule` (`test/commands.test.mjs`).
+**Pin lane is data too.** `markerLanes` (`src/lib/tokens.ts`) reaches CSS as `data-lane`:
+
+| Lane | Kinds |
+|---|---|
+| lower (on the rail, tailed) | move, `br`, `ml`, reset, `st`, `fen`, `rp`, error lines |
+| upper (above, untethered) | highlight, arrow, `cl`, `ask`, `mind`, `reveal` |
+
+Enforced by `two kinds that share a color differ in form`, `every marker form has a stylesheet rule`, and `every marker kind has a lane, and every lane a stylesheet rule` (`test/commands.test.mjs`).
 
 ### Containers (panels)
 
@@ -363,16 +377,20 @@ Enforced by `two kinds that share a color differ in form` and `every marker form
 
 The controls row is a 5-column grid: Play, Restart, time readout, **ruler (1fr)**, and the preferences pair (speed + move-sound) in one track.
 
-- **Pin row (18px).** Kind-shaped pins above the rail; error lines pin as vermillion pennants.
-  - 5×16 at rest; hover/focus grows via `transform: scaleY(1.375)`, never height. A 1px tail drops 7px to the rail.
+- **Pin row (26px), two 12px lanes (`--tl-lane`), 2px apart.** Kind-shaped pins above the rail, split by `data-lane` (§5 Event-kind markers) so a dense script never fuses into one colour band; error lines pin as vermillion pennants in the lower lane.
+  - 5×12 at rest, filling the lane; stack segments and the pennant point take 35% (4.2px), never a 1px detail. Hover (`data-aim`) and focus grow via `transform: scaleY(1.375)`, never height.
+  - Lower-lane pins drop a 1px tail through the 5px row gap to the rail; upper-lane pins have none, so the lanes read as two rows.
   - The pin layer sits over the scrub input (`z-index: 5` vs `z-index: 4`), so a pin click seeks its exact event.
-  - `<button type="button">` with `aria-label="Seek to mm:ss: <event raw>"`. `::before` gives a 40×45 target that stops above the thumb's top edge: the pin yields to the scrubber.
+  - Hit boxes (`::before`) are 25px wide, 10px past each side of the pin: a press snaps to a pin at most 12.5px away, and past that falls through to the scrub input. Upper 25×24 rises above the pin; lower 25×14 stops at the thumb's top edge: the pin yields to the scrubber. The lanes' boxes meet mid-gap, never overlap; the box counter-scales so a grown pin's box stays put.
+  - Where boxes overlap, a pointer press seeks the pin nearest in x within the hit pin's lane (`nearestPin`, `src/lib/playback.ts`), never the DOM-last box; hover marks that same pin. Keyboard activation seeks the focused pin.
+  - `<button type="button">` with `aria-label="Seek to mm:ss: <event raw>"`, in time order regardless of lane.
   - One `role="toolbar"`, one roving tab stop; ←/→/Home/End walk the pins.
 - **Rail (6px).** `tonal-white-08` track, `studio-steel-blue → camera-highlight-blue` fill, `999px` radius.
 - **Tick row (14px).** Mono 10.5px / 500 foley-slate labels under 1px `tonal-white-10` ticks. Base interval 5s (≤30s scripts), 10s (≤60s), 15s (≤90s), 30s (≤180s), 60s above; widened to stay within 24 ticks. Enforced by `timeline ticks stay readable and bounded` (`test/playback.test.mjs`).
-- **Playhead.** A 1px `sodium-chalk` strand across all rows, capped at the rail center by a 14×14 thumb with the halo. The thumb offset is a `calc()` over the `--tl-*` tokens (`crown + padding + pin row + gap + half the rail`), never a literal, or it slides into the pin row and can't be dragged. Enforced by `the scrub thumb sits on the rail` (`test/styles.test.mjs`).
+- **Playhead.** A 1px `sodium-chalk` strand across all rows, capped at the rail center by a 14×14 thumb with the halo. The thumb offset is a `calc()` over the `--tl-*` tokens (`crown + padding + pin row + gap + half the rail`), never a literal, or it slides into the pin row and can't be dragged. Enforced by `the scrub thumb sits on the rail` and `pin lanes split the pin row and their hit boxes never meet` (`test/styles.test.mjs`).
+- **Height.** 58px: 2px pad + 26px pins + 5px gap + 6px rail + 5px gap + 14px ticks. Present's measured `--present-bar-height` (88px) follows it.
 
-A transparent `<input type="range">` covers the ruler, so drag works anywhere but the pins. Because a scrub parks focus on the range, the range mirrors the transport keys (Space toggles, ←/→ step 1s): scrubbing never leaves the keyboard dead.
+A transparent `<input type="range">` covers the ruler, so drag works anywhere but the pins. Because a scrub parks focus on the range, the range mirrors the transport keys (Space toggles, ←/→ step 1s, Shift+←/→ 0.1s, Alt+←/→ previous / next event): scrubbing never leaves the keyboard dead. The keymap and its exemptions are in docs/playback.md.
 
 ### Navigation
 
@@ -383,15 +401,15 @@ A transparent `<input type="range">` covers the ruler, so drag works anywhere bu
 
 **Header and panel tabs.** Wordmark left; ghost actions right: **Export PNG**, then **Present**. Export is never a blue primary CTA; its exporting and done states stay ghost, confirmed in the label.
 
-The panel opens with the Script / Setup strip; Setup holds set-once inputs (Start FEN, subtitles, narration). Tabs are `<button>`s with `role="tab"` + `aria-selected`, focus-follows-selection on arrows; the active style hooks `[aria-selected='true']`, not `.on`.
+The panel opens with the Script / Setup strip; Setup holds set-once inputs (Start FEN, orientation, a Script row whose ghost **New** empties the script through the undoable path, subtitles, narration). Tabs are `<button>`s with `role="tab"` + `aria-selected`, focus-follows-selection on arrows; the active style hooks `[aria-selected='true']`, not `.on`.
 
 **Present mode.** Hides header, editor panel, and footer; no second playback state (docs/design.md).
 - The transport becomes a fixed bottom bar that fades with the cursor after pointer idle during playback. Pointer, touch/pen, or keyboard focus restores it; **Exit** or Escape leaves. **PNG** reuses the exporter.
 - The bar is `min(1080px, 92vw)`, sized to the timeline: the timeline must survive; speed and PNG/PGN/Exit yield first.
-- `.app` fills the viewport, centers with `justify-content: safe center`, and reserves `--present-bar-reserve` (28px inset + 80px bar + 22px = 130px). `safe center` falls back to top-aligned so the board never rises above the scroll origin. Enforced by `present mode centers the artifact above its floating bar` (`test/styles.test.mjs`).
-- The bar floats only where the frame fits above it. At ≤760px wide it returns to flow as four rows; at ≤970px tall (and on the 560px frame) as two bands, timeline on its own row. That floor keeps a two-line cue and the board's coordinates uncovered. Opacity hiding never reflows the artifact.
+- `.app` fills the viewport, centers with `justify-content: safe center`, and reserves `--present-bar-reserve` (28px inset + 88px bar + 22px = 138px). `safe center` falls back to top-aligned so the board never rises above the scroll origin. Enforced by `present mode centers the artifact above its floating bar` (`test/styles.test.mjs`).
+- The bar floats only where the frame fits above it. At ≤760px wide it returns to flow as four rows; at ≤970px tall (so on the 640px and 560px frames) as two bands, timeline on its own row. That floor keeps a two-line cue and the board's coordinates uncovered. Opacity hiding never reflows the artifact.
 - Optional **PGN**: a narrow read-only mainline list (no times, annotations, variations, or editing), stacked under the board at ≤760px.
-- The board keeps 720px (or 560px); no viewport-height shrink. `minmax(0, var(--artifact-fit-width))` lets it shrink with width rather than overflow into a center crop.
+- The board keeps its height tier's frame (720 / 640 / 560px); Present adds no shrink of its own. `minmax(0, var(--artifact-fit-width))` lets it shrink with width rather than overflow into a center crop.
 
 **Board orientation.** White / Black segmented control on Setup; White default, persisted, inherited by Present. A pure view transform: script, FEN, SAN, playback, and snapshots stay canonical; every board layer, including gesture hit-testing, shares one reversible mapping. Immediate, no animation, no `flip` command.
 Enforced by `board orientation is a reversible view transform` (`test/board.test.mjs`).
@@ -407,7 +425,7 @@ Enforced in `test/board-export.test.mjs`: `the export is 1440px and named for th
 ### Subtitle Track
 
 A centered strip under the board, as wide as the board column, showing the active SRT cue in the Subtitle scale (§3).
-- A multi-line cue grows the row downward (the one row allowed to grow), never over the board or console.
+- The track is as tall as the tallest cue or question in the loaded files: `.subtitle-sizer` lays every one out, hidden, in the live cue's own grid cell, at the live width. A multi-line cue therefore never moves the console mid-playback; the row changes height when a file changes, not when the playhead does. The offline render frames board + strip once, so the same rule keeps a two-line cue inside the grabbed frame.
 - With no cue the strip keeps its height and drops text and framing (`.subtitle-strip.is-empty`).
 - Per tier, cue × line-height + padding + 2px border ≤ track (`--subtitle-cue-size`, `--subtitle-track-height`, declared together). Enforced by `the subtitle track fits its cue in every media tier` (`test/styles.test.mjs`).
 
@@ -422,28 +440,35 @@ Its pin and dot are hollow amber, apart from `hl` (filled amber) and `cl` (hollo
 
 The script as a PGN move list, lichess-style in Gambit's chrome:
 
-- **Mainline rows.** `[num 30px] [white 1fr] [black 1fr]`, number rail on `tonal-white-04`, Lilex 13px/600. A row resuming on Black shows "…" for White. Each cell: move, annotation dots, right-aligned 10.5px time. A cell whose marks wrap grows the row downward only: number, White and Black keep their first lines level.
+- **Mainline rows.** `[num 30px] [white 1fr] [black 1fr]`, number rail on `tonal-white-04`, Lilex 13px/600. A row resuming on Black shows "…" for White. Each cell: move and its events, each followed by its 10.5px time. A cell whose marks wrap grows the row downward only: number, White and Black keep their first lines level.
 - **Variations.** A top-level `br … ml` is an inset flow (`tonal-white-04`, mono 11.5px, lh 1.9): numbered spans (`3.Bc4`, `3…Bc5`), nested variations in parentheses, a trailing `↩` that seeks to the `ml`. Numbering derives from the position snapshots.
-- **Non-move events.** Highlights, arrows, clears, `rp`: inline seek dots after their move, tooltips with time + body. Resets / `st` / `fen` are full-width vermillion breaks that restart numbering. Errors stay full rows.
+- **Non-move events.** Highlights, arrows, clears, `rp`, `mind`/`reveal`, `ask` follow their move as one seek button: kind dot + `markLabel` (`src/lib/moveOutline.ts`), the argument in script terms: `e4`, `a6 b5 c6`, `e2→e4`, `pin` suffix, `clear`, `replay 1.5s`, `mind`, `reveal`, the question; `L12` for an error. Tooltips and aria-labels keep time + full body.
+  - Caption mono 11.5px/500, under the 13px/600 SAN: foley-pewter unreached, rim-light-pewter reached (5.6 / 7.6:1 on the inset; foley-slate is 4.0). The dot carries the dim; the current event takes a `tonal-white-10` pill and rings its dot. Error labels take `--color-error-text`.
+  - Labels stop at 18ch with an ellipsis. Token (element + chip) is one `inline-flex` group: lines break only between tokens, 8px apart. The orphan row before the first move wraps like a cell.
+  - Enforced by `a non-move event shows its argument inline, not only in a tooltip` (`test/move-lists.test.mjs`), `an event token never breaks apart, and its row wraps instead`, and `mark labels hold body contrast below the move ink` (`test/styles.test.mjs`).
+- **Setups and errors.** Resets / `st` / `fen` are full-width vermillion breaks that restart numbering. Errors stay full rows.
 - **States.** Reached at full strength, unreached dimmed, current position in a solid steel-blue pill. Event elements carry `data-evi={event index}`. A rejected move is flagged inline (error ink, vermillion wavy underline, tooltip).
-- **Errors are playhead-independent.** The band shows every error and error lines pin on the ruler, wherever the playhead is.
+- **Errors are playhead-independent.** The band shows every error and error lines pin on the ruler, wherever the playhead is. A line with no usable timestamp borrows the preceding timed line's time (0 when none), so its row and pin sit where the line sits in the script, never floated to the top; it never takes the current mark from the line it borrowed from (`currentEventIndex`). Enforced by `a trailing untimed error stays last` (`test/timeline.test.mjs`) and `an untimed error row sits where its line sits in the script` (`test/move-lists.test.mjs`).
 - **Errors read in script order.** `buildWorld` sorts by line; the band is read against the text being fixed, and `role="status"` announces in that order. Enforced by `errors report in script order` (`test/world.test.mjs`).
 - **The band sizes itself.** Three rows, then `Show N more`; expanded, a 240px ceiling. Cascades stay unlabeled: guessing the causal error would mislabel a correct report.
-- **Header controls.** Moves / Text toggle left, `Import` right (`margin-left: auto`, so it reads as an action), the transient `Undo` grows into the gap. Enforced by `Undo grows into reserved space` (`test/styles.test.mjs`).
-- **Time chips stay quiet through the token, not a fade.** Full-opacity foley-slate; body 4.5:1 must hold on the lighter variation inset. Enforced by `time chips keep their contrast on the variation inset` (`test/styles.test.mjs`).
-- **Hit floor.** `pgn-mv`, `pgn-var-mv`, `pgn-ret`, the time chip, and `.pgn-x` reach 24px via transparent `::before` extensions; the visible pill is unchanged. Enforced by `editor controls keep the 24px hit floor` (`test/styles.test.mjs`).
+- **Error tags jump to their line.** `L36` / `S12` are underlined buttons ("Go to script line 36"): they open Script → Text or Setup, select that line in the textarea, and centre it (measured on a mirror, since lines soft-wrap). Hover lifts to `--color-error-text`; the target fills the 24px row pitch. `FEN`, `AUD`, `PNG`, `EDIT`, `SCRIPT`, `SRT` stay plain text.
+- **Header controls.** Moves / Text toggle left, `Import` / `Export` right (`Import` carries `margin-left: auto`, so the pair reads as actions), the transient `Undo` grows into the gap. `Export` downloads the script as the imported filename or `script.gambit`, disabled while the script is blank. Phones (≤600px) take two rows, toggle and filename over the file actions, each in a fixed grid cell. Enforced by `Undo grows into reserved space` (`test/styles.test.mjs`).
+- **Time chips stay quiet through the token, not a fade.** Full-opacity foley-slate, resting as text with no pill so the event leads; inside a variation they take foley-pewter, because slate is 4.0:1 on the lighter inset and body 4.5:1 must hold there (pewter: 5.6:1). Enforced by `time chips keep their contrast on the variation inset` (`test/styles.test.mjs`).
+- **Hit floor.** `pgn-mv`, `pgn-var-mv`, `pgn-ret`, the mark seek button (`pgn-seek`, 16px + 4px either side), the time chip, `.pgn-x`, the header file actions, and the error-row jump tag reach 24px via transparent `::before` extensions; the visible pill is unchanged. Enforced by `editor controls keep the 24px hit floor` (`test/styles.test.mjs`).
 - **A board that accepts drags looks like one.** Movable squares show `grab`. A refused press writes an `EDIT` row naming wrong turn vs no legal move (`Can't move from e7 at 00:00.0: it's White to move.`). Empty squares stay silent. Enforced by `a refused press explains itself` (`test/chess.test.mjs`).
 
 **Editable mode.** A structured editor behind the Moves / Text toggle (Text is the fallback for comments and exotic edits; choice persisted).
-- Each timed event has a click-to-edit time chip (mono 10.5px on a `tonal-white-06` pill). Enter/blur commits, Escape cancels, ↑/↓ nudges 0.1s. An unparseable value never rewrites the line: the chip flashes vermillion (a color crossfade, kept under reduced motion).
+- Each timed event has a click-to-edit time chip (mono 10.5px). It rests as text; the pill appears without resizing the box: `tonal-white-06` on token hover, `tonal-white-10` + chalk on chip hover / focus-visible, the input while editing. Enforced by `a resting time chip keeps its box, and only its fill changes` (`test/styles.test.mjs`). Enter/blur commits, Escape cancels, ↑/↓ nudges 0.1s. An unparseable value never rewrites the line: the chip flashes vermillion (a color crossfade, kept under reduced motion).
 - A delete × floats in as a corner badge on hover (stagewell-black disc, vermillion ring on hover), reserving no inline space.
 - `br` has no chip (its time is ordering-only); the `ml` side (`↩`, nested `)`) is editable. A variation deletes whole via its own ×; `br`/`ml` have no per-line delete.
 - Clicking a move seeks. The header hint is gesture help in Moves, syntax in Text.
+- In Text, each syntax name is a dotted-underlined button in the hint's own ink. Hover, focus (one Tab stop, ←/→) or tap writes its catalogue entry (form, prose, alias) into a detail reserved under the hint, so nothing shifts: two lines, three at ≤600px wide and four at ≤380px, sized so the longest entry is never cut; `title` carries the same text as tooltip and accessible description. No popover. Enforced by `every name in the syntax hint explains itself from the catalogue` (`test/commands.test.mjs`).
 
 **Insert menu.** A dock at the foot of the Moves view: a 44px `+ Insert at <time>` trigger, `/` key hint.
 - Expands upward **in flow**, not as a popover, so no ancestor overflow can clip it.
+- Takes the editor's height minus 160px (header plus about two move rows) and shrinks with it; the list scrolls what does not fit. While rows remain below, the list's foot fades out over 32px (a mask, so it fades into the surface itself); at scroll end the fade is gone.
 - The eight argument-free commands (`cl rs st br ml rp mind reveal`) lead as one-click rows, keeping `mind`/`reveal` above the fold.
-- Below a rule, the four that need arguments are static rows naming their route (drag, right-click, right-drag, Setup) in steel blue. The menu never inserts a line that would parse as an error.
+- Below a rule, the five that need arguments are reference rows naming their route (drag, right-click, right-drag, Setup, Text) in steel blue: disabled menu items, so the arrow walk reaches them (and scrolls them into view) and a screen reader reads the route, but activating one does nothing. The menu never inserts a line that would parse as an error.
 - Rows carry the kind's dot. Type is 12.5px: these rows are read once, as prose.
 - One Tab stop (roving tabindex); opening focuses the first command; Escape closes and returns focus.
 

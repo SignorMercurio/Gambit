@@ -7,6 +7,9 @@
 // `pin` keeps a highlight or arrow on screen until the next `cl`, `rs`, `st`, or `fen`;
 // without it they auto-fade after their lifetime window.
 // Lines starting with # or // are comments.
+// A line whose timestamp is missing or unparseable is an untimed error: it
+// takes the preceding timed line's time (0 when none precedes it) for
+// ordering only, so it sorts and pins where it sits in the script.
 
 import { parseSANSuffix } from './chess';
 import { COMMAND_PARSERS, parseArrow } from './commands';
@@ -32,7 +35,11 @@ const ANNOTATION_BY_MARK = Object.fromEntries(
 
 // The single home of the `[time] body` line shape, for parsing, collision
 // scans and retiming. The captures preserve authored whitespace on retime.
-const SCRIPT_LINE_RE = /^(\s*)\[\s*([0-9:.]+)\s*\](\s*)(\S(?:.*\S)?)(\s*)$/;
+const TIMESTAMP = String.raw`\[\s*([0-9:.]+)\s*\]`;
+const SCRIPT_LINE_RE = new RegExp(String.raw`^(\s*)${TIMESTAMP}(\s*)(\S(?:.*\S)?)(\s*)$`);
+
+// A timestamp with nothing after it: a timed line that names no event.
+const BARE_TIMESTAMP_RE = new RegExp(`^${TIMESTAMP}$`);
 
 function isSkippedLine(raw: string): boolean {
   return !raw || raw.startsWith('#') || raw.startsWith('//');
@@ -110,7 +117,9 @@ export type EventFields =
 
 export type ParsedEvent = EventSource & EventFields;
 
-export type ErrorEvent = EventSource & { error: string; kind?: undefined };
+// `untimed`: the line had no usable timestamp, so `t` is borrowed from the
+// timed line before it and is never a moment of its own.
+export type ErrorEvent = EventSource & { error: string; kind?: undefined; untimed?: true };
 
 export type TimelineEvent = ParsedEvent | ErrorEvent;
 
@@ -208,6 +217,9 @@ export function parseScript(text: string): TimelineEvent[] {
       raw: lines[MAX_SCRIPT_LINES].trim(),
     }];
   }
+  // The last timed line's time, lent to untimed errors. The sort below is
+  // stable, so a borrowed time keeps the error right after that line.
+  let lastT = 0;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i].trim();
     if (isSkippedLine(raw)) continue;
@@ -215,16 +227,30 @@ export function parseScript(text: string): TimelineEvent[] {
     const fail = (t: number, error: string) => {
       events.push({ t, error, line, raw });
     };
+    const failUntimed = (error: string) => {
+      events.push({ t: lastT, error, line, raw, untimed: true });
+    };
     const matched = matchScriptLine(raw);
-    if (!matched) {
-      fail(0, 'missing [mm:ss]');
+    const bare = matched ? null : raw.match(BARE_TIMESTAMP_RE);
+    if (!matched && !bare) {
+      failUntimed(
+        raw.startsWith('[') && !raw.includes(']')
+          ? 'Unclosed timestamp bracket'
+          : 'Missing [mm:ss] timestamp',
+      );
       continue;
     }
-    const { t, body } = matched;
+    const t = matched ? matched.t : parseTime(bare![1]);
     if (!Number.isFinite(t)) {
-      fail(0, 'invalid timestamp');
+      failUntimed('Invalid timestamp');
       continue;
     }
+    lastT = t;
+    if (!matched) {
+      fail(t, 'Missing event after timestamp');
+      continue;
+    }
+    const { body } = matched;
     const at = { t, line, raw };
 
     // A command word decides the line; a stray or missing argument is that
@@ -258,6 +284,15 @@ export function activeAskAt(
     if (event.kind === 'ask') return time < event.t + event.seconds ? event : null;
   }
   return null;
+}
+
+// The row the playhead is on, given the last event it reached. An untimed
+// error only borrows its time, so it never takes the current mark from the
+// line it borrowed from.
+export function currentEventIndex(events: TimelineEvent[], reached: number): number {
+  let i = reached;
+  while (i >= 0 && 'untimed' in events[i]) i--;
+  return i;
 }
 
 // Largest i with events[i].t <= time, or -1. The single playhead-to-event

@@ -6,7 +6,7 @@ import { load, rowText, worldWithEvents } from './support.mjs';
 
 const { syncRovingTabStops } = await load('/src/components/useRovingTabIndex.ts');
 const { buildMainline } = await load('/src/components/PresentationMoves.tsx');
-const { buildMoveOutline } = await load('/src/lib/moveOutline.ts');
+const { buildMoveOutline, markLabel } = await load('/src/lib/moveOutline.ts');
 
 const mainlineFrom = (text) => {
   const { events, world } = worldWithEvents(text);
@@ -138,5 +138,51 @@ test('setups divide the outline, and unattached events stay reachable', async ()
     { type: 'rows', rows: [{ num: 1, white: { move: 4, marks: [] }, black: null }] },
     // A parse error inside an open variation stays in its flow.
     { type: 'variation', head: 5, lines: [6, 7], items: [{ type: 'mark', i: 6 }] },
+  ]);
+});
+
+test('an untimed error row sits where its line sits in the script', async () => {
+  // A line with no usable timestamp must not float above move 1.
+  assert.deepEqual(outlineOf('[1] e4\n[2] e5\n[00:03 Nf3\nfoo\n[4] Nf3'), [
+    {
+      type: 'rows',
+      rows: [{ num: 1, white: { move: 0, marks: [] }, black: { move: 1, marks: [] } }],
+    },
+    { type: 'error', i: 2 },
+    { type: 'error', i: 3 },
+    { type: 'rows', rows: [{ num: 2, white: { move: 4, marks: [] }, black: null }] },
+  ]);
+});
+
+test('a non-move event shows its argument inline, not only in a tooltip', async () => {
+  const { events } = worldWithEvents(
+    [
+      '[1] hl e4',
+      '[2] hl a6 b5 c6 pin',
+      '[3] e2->e4',
+      '[4] e2->e4 pin',
+      '[5] cl',
+      '[6] rp',
+      '[7] rp 1.5',
+      '[8] mind',
+      '[9] reveal',
+      '[10] ask 3 Which move wins?',
+      '[11] hl z9',
+    ].join('\n'),
+  );
+  assert.deepEqual(events.map(markLabel), [
+    'e4',
+    'a6 b5 c6 pin',
+    'e2→e4',
+    'e2→e4 pin',
+    'clear',
+    'replay',
+    'replay 1.5s',
+    'mind',
+    'reveal',
+    // The full question: the stylesheet truncates it, so the text stays whole.
+    'Which move wins?',
+    // A parse error names its line, as the errors band does.
+    'L11',
   ]);
 });

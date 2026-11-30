@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { load } from './support.mjs';
 
 const {
+  currentEventIndex,
+  lastEventIndexAt,
   parseScript,
   parseScriptLine,
   parseTime,
@@ -80,8 +82,67 @@ test('a script over the character limit is a single error', async () => {
   assert.match(oversizedByCharacters[0].error, /1,000,000-character limit/);
   assert.match(
     parseScript('x'.repeat(1_000_000))[0].error,
-    /missing \[mm:ss\]/,
+    /^Missing \[mm:ss\] timestamp$/,
     'a script exactly at the limit reaches the line grammar',
+  );
+});
+
+// Lines as they sort: the parser's order is the order every consumer reads.
+const sortedLines = (text) => parseScript(text).map((event) => event.line);
+
+test('a line without a usable timestamp names what is wrong with it', async () => {
+  assert.equal(parseScript('foo bar')[0].error, 'Missing [mm:ss] timestamp');
+  assert.equal(parseScript('[00:37 e4')[0].error, 'Unclosed timestamp bracket');
+  assert.equal(parseScript('[00:99] e4')[0].error, 'Invalid timestamp');
+});
+
+test('a timestamp with nothing after it is a timed error, not a missing timestamp', async () => {
+  const [, bare, after] = parseScript('[1] e4\n[00:05]\nfoo');
+  assert.deepEqual(
+    [bare.t, bare.error, bare.untimed],
+    [5, 'Missing event after timestamp', undefined],
+    'the line has its time, so it sits and pins there',
+  );
+  assert.equal(after.t, 5, 'and lends that time to the untimed line after it');
+  assert.equal(parseScript('[00:99]')[0].error, 'Invalid timestamp');
+});
+
+test('an untimed error never takes the current mark from the line it borrowed from', async () => {
+  const events = parseScript('foo\n[1] e4\nbar\n[00:02 e5\n[3] hl z9');
+  // Sorted: foo (0, untimed), e4 (1), bar and `[00:02 e5` (1, untimed), hl z9 (3).
+  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 0)), -1, 'nothing is reached yet');
+  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 1.5)), 1, 'the move stays current');
+  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 3)), 4, 'a timed error is a stop of its own');
+});
+
+test('a trailing untimed error stays last', async () => {
+  const events = parseScript('[1] e4\n[2] e5\n[00:37 e4\nfoo bar');
+  assert.deepEqual(events.map((event) => event.line), [1, 2, 3, 4]);
+  assert.deepEqual(
+    events.slice(2).map((event) => [event.t, event.untimed]),
+    [[2, true], [2, true]],
+    'an untimed error borrows the preceding timed line\'s time, for order and the ruler',
+  );
+});
+
+test('a leading untimed error stays first', async () => {
+  const events = parseScript('foo\n[0] e4\n[1] e5');
+  assert.deepEqual(events.map((event) => event.line), [1, 2, 3]);
+  assert.equal(events[0].t, 0, 'with nothing before it, an untimed error sits at 0');
+});
+
+test('an untimed error in the middle sits between its neighbours', async () => {
+  // Line 3 borrows 2: after line 2, and before the later line 4 also at 2.
+  assert.deepEqual(sortedLines('[1] e4\n[2] e5\nfoo\n[2] hl e4\n[3] Nf3'), [1, 2, 3, 4, 5]);
+  // Out-of-order script: the error follows its own preceding line wherever
+  // that line sorts, and timed errors keep their own time.
+  assert.deepEqual(sortedLines('[5] e4\nfoo\n[1] e5\n[1.5] hl z9'), [3, 4, 1, 2]);
+});
+
+test('several untimed errors in a row keep script order', async () => {
+  assert.deepEqual(
+    sortedLines('[1] e4\nfoo\n[00:02 e5\n[1::2] Nf3\nbar\n[3] Nc6'),
+    [1, 2, 3, 4, 5, 6],
   );
 });
 
@@ -120,9 +181,9 @@ test('a bare hl or fen names what is missing', async () => {
   for (const bare of ['hl', 'highlight', 'hl pin']) {
     assert.match(parseScript(`[1] ${bare}`)[0].error ?? '', /hl needs at least one square/, bare);
   }
-  assert.match(parseScript('[1] hl e4 z9')[0].error, /invalid highlight square: z9/);
+  assert.equal(parseScript('[1] hl e4 z9')[0].error, 'Invalid highlight square: z9');
   for (const bare of ['fen', 'setfen', 'FEN']) {
-    assert.equal(parseScript(`[1] ${bare}`)[0].error, 'missing FEN', bare);
+    assert.equal(parseScript(`[1] ${bare}`)[0].error, 'Missing FEN', bare);
   }
 
   assert.equal(parseScript('[1] fen 8/8/8/8/8/8/8/8 w - - 0 1')[0].kind, 'fen');

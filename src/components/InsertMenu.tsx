@@ -6,8 +6,12 @@
 // Mounting is the gate for its open flag and the `/` shortcut: it renders only
 // in the Moves view outside present mode, so `/` does nothing wherever the menu
 // could not show, and leaving the view drops the open flag.
+//
+// The panel takes what the editor can spare (see `.insert-dock` in styles.css)
+// and scrolls the rest. While rows remain below the fold, `data-more` fades the
+// list's foot, so a cut-off list never looks complete.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useClockValue, type Clock } from '../lib/clock';
 import {
   AUTHORED_ELSEWHERE_COMMANDS,
@@ -43,12 +47,23 @@ type InsertMenuProps = {
   clock: Clock;
 };
 
+// Reference rows are disabled menu items, not plain text: the arrow walk
+// reaches them (which also scrolls them into view) and a screen reader reads
+// the route, but activating one does nothing.
 const ELSEWHERE_ROWS = AUTHORED_ELSEWHERE_COMMANDS.map((c) => (
   <li key={c.token} className="insert-row insert-row--ref">
-    <span className="insert-item insert-item--static">
+    <div
+      role="menuitem"
+      aria-disabled="true"
+      // A div is not focusable until it carries the attribute; the roving
+      // hook only rewrites a tabIndex that differs, and a div's is already -1.
+      tabIndex={-1}
+      aria-label={`${c.syntax ?? c.token}. ${c.hint} ${c.via}`}
+      className="insert-item insert-item--static"
+    >
       <CommandFace command={c} />
-    </span>
-    <span className="insert-via">{c.via}</span>
+    </div>
+    <span className="insert-via" aria-hidden="true">{c.via}</span>
   </li>
 ));
 
@@ -76,7 +91,7 @@ export function InsertMenu({ onInsert, clock }: InsertMenuProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const roving = useRovingTabIndex('button.insert-item', {
+  const roving = useRovingTabIndex('.insert-item', {
     mirrorTo: panelRef,
     verticalArrows: true,
   });
@@ -123,6 +138,22 @@ export function InsertMenu({ onInsert, clock }: InsertMenuProps) {
     panelRef.current?.querySelector<HTMLElement>('button.insert-item')?.focus();
   }, [open]);
 
+  // Whether rows remain below the fold. Measured before paint on open, then on
+  // scroll and whenever the panel's box changes size.
+  const [more, setMore] = useState(false);
+  const measureMore = useCallback(() => {
+    const el = panelRef.current;
+    if (el) setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  }, []);
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (!open || !el) return;
+    measureMore();
+    const observer = new ResizeObserver(measureMore);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open, measureMore]);
+
   // Light dismiss on pointerdown, not click, so a press that starts a board
   // gesture still closes the menu.
   useEffect(() => {
@@ -140,26 +171,32 @@ export function InsertMenu({ onInsert, clock }: InsertMenuProps) {
   return (
     <div className="insert-dock">
       {open && (
-        <div
-          ref={roving.ref}
-          className="insert-panel"
-          role="menu"
-          aria-label="Insert a script command at the playhead"
-          onFocus={roving.onFocus}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              close();
-              return;
-            }
-            roving.onKeyDown(e);
-          }}
-        >
-          {/* Clickable commands lead, keeping `mind` and `reveal` above the
-              scroll fold. */}
-          <ul className="insert-list">{insertable}</ul>
-          <p className="insert-group-label">Authored on the board, not from a menu</p>
-          <ul className="insert-list">{ELSEWHERE_ROWS}</ul>
+        // The frame carries the border and surface; the inner list scrolls,
+        // so its fade masks rows, never the frame's edge.
+        <div className="insert-panel">
+          <div
+            ref={roving.ref}
+            className="insert-scroll"
+            role="menu"
+            aria-label="Insert a script command at the playhead"
+            data-more={more || undefined}
+            onScroll={measureMore}
+            onFocus={roving.onFocus}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                close();
+                return;
+              }
+              roving.onKeyDown(e);
+            }}
+          >
+            {/* Clickable commands lead, keeping `mind` and `reveal` above the
+                scroll fold. */}
+            <ul className="insert-list">{insertable}</ul>
+            <p className="insert-group-label">Authored on the board, not from a menu</p>
+            <ul className="insert-list">{ELSEWHERE_ROWS}</ul>
+          </div>
         </div>
       )}
       <button

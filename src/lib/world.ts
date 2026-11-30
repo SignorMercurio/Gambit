@@ -494,7 +494,10 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
       reject(eventIndex, event, 'Replay exceeds the maximum playback time');
       return;
     }
-    const nextEvent = events[eventIndex + 1];
+    // An untimed error only borrows a time, so it cannot cut the recap short.
+    let nextIndex = eventIndex + 1;
+    while (events[nextIndex] && 'untimed' in events[nextIndex]) nextIndex++;
+    const nextEvent = events[nextIndex];
     if (nextEvent && beforeReplayTime(nextEvent.t, end)) {
       reject(
         eventIndex,
@@ -525,6 +528,10 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     pruneOverlays(event.t);
     if ('error' in event) {
       scriptErrors.push(event);
+      // The playhead reaches an untimed error at the time it borrowed, so a
+      // replay it follows must keep playing from its index too.
+      const replay = event.untimed && replaySequences.get(eventIndex - 1);
+      if (replay) replaySequences.set(eventIndex, replay);
     } else {
       switch (event.kind) {
         case 'highlight':
@@ -584,7 +591,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
         case 'mainline': {
           const branch = branchStack.pop();
           if (!branch) {
-            noteError(event, `'mainline' without matching 'branch'`);
+            noteError(event, 'ml without matching br');
           } else {
             const departed = w.positions;
             const sameSetup = setupEpoch === branch.setupEpoch;
@@ -620,7 +627,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
         case 'move': {
           const played = Chess.playSAN(event.san, w.chessState);
           if (!played) {
-            reject(eventIndex, event, `Invalid move: "${event.san}"`);
+            reject(eventIndex, event, `Invalid move: ${event.san}`);
             break;
           }
           const { move } = played;
@@ -658,7 +665,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
   }
 
   for (const branch of branchStack) {
-    noteError(branch.event, `'branch' without matching 'mainline'`);
+    noteError(branch.event, 'br without matching ml');
   }
 
   return {
