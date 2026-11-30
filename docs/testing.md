@@ -15,9 +15,13 @@ one file per module, one rule per test name.
 
 - `test/support.mjs` starts an in-process Vite server and `load()`s the real modules,
   so the suite tests source rather than a build. It also holds the fixtures more than
-  one file uses.
+  one file uses. Dependency pre-bundling is off (`optimizeDeps.noDiscovery`): SSR loads
+  do not need it, and left on, every test process rebuilds `node_modules/.vite/deps`
+  under a running `npm run dev`, whose next lazy import (the PNG exporter) then fails
+  until it restarts.
 - `test/css.mjs` reads `src/styles.css` as comment-stripped source text for the layout
-  guards in `test/styles.test.mjs`.
+  guards in `test/styles.test.mjs`, and holds the WCAG `contrast` function the color
+  floors share.
 - Run one file with `node --test test/world.test.mjs`, or a subset with
   `node --test --test-name-pattern=<regex> "test/*.test.mjs"`.
 

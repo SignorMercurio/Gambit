@@ -10,6 +10,10 @@ const vite = await createServer({
   appType: 'custom',
   logLevel: 'silent',
   server: { middlewareMode: true },
+  // SSR loads need no pre-bundled deps. Left on, each test process rebuilds
+  // them in the cache `npm run dev` is serving from, and a running dev server
+  // then fails its next lazy import (the PNG exporter) until it restarts.
+  optimizeDeps: { noDiscovery: true },
 });
 after(() => vite.close());
 
