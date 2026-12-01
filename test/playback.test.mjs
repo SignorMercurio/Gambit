@@ -10,6 +10,8 @@ const {
   MAX_SAFE_PLAYBACK_SECONDS,
   MAX_SCRIPT_TIMESTAMP_SECONDS,
   nearestPin,
+  playheadScroll,
+  TIMELINE_ZOOMS,
   playbackDuration,
   stepEventIndex,
   stepTenth,
@@ -36,6 +38,50 @@ test('timeline ticks stay readable and bounded', async () => {
     assert.ok(ticks.every(Number.isFinite));
     assert.equal(new Set(ticks).size, ticks.length);
   }
+});
+
+test('a zoomed ruler carries proportionally more ticks, still bounded', async () => {
+  // 165s: 30s steps at fit, and the step a timeline `zoom` times shorter gets.
+  const steps = TIMELINE_ZOOMS.map((zoom) => timelineTicks(165, zoom)[1]);
+  assert.deepEqual(steps, [30, 15, 10, 5]);
+  assert.deepEqual(timelineTicks(165, 1), timelineTicks(165), 'fit is the default');
+  for (const zoom of TIMELINE_ZOOMS) {
+    const ticks = timelineTicks(Number.MAX_VALUE, zoom);
+    assert.ok(ticks.length <= 24 * zoom, `at most 24 ticks per ruler width at ${zoom}x`);
+    assert.equal(new Set(ticks).size, ticks.length);
+  }
+});
+
+test('a zoomed ruler scrolls only to bring the playhead back into view', async () => {
+  // A 400px viewport scrolled to 1000: 1000…1400 is in view.
+  assert.equal(playheadScroll(1000, 1000, 400, true), null, 'the edges count as in view');
+  assert.equal(playheadScroll(1400, 1000, 400, false), null);
+  assert.equal(
+    playheadScroll(1401, 1000, 400, true),
+    1361,
+    'playback pages forward: the playhead re-enters a tenth of the way in',
+  );
+  assert.equal(
+    playheadScroll(1500, 1000, 400, false),
+    1148,
+    'a paused seek ahead takes the shortest scroll, plus a margin',
+  );
+  assert.equal(playheadScroll(900, 1000, 400, false), 852, 'and the same behind');
+  assert.equal(playheadScroll(10, 1000, 400, false), 0, 'never before the start');
+  assert.equal(playheadScroll(10, 1000, 400, true), 0);
+  // Playback running on says where the playhead was a frame ago.
+  assert.equal(playheadScroll(1401, 1000, 400, true, 1399), 1361, 'it left by its own motion');
+  assert.equal(
+    playheadScroll(1401, 1000, 400, true, 600),
+    null,
+    'the reader scrolled away from it: playback does not drag the view back',
+  );
+  assert.equal(playheadScroll(1500, 1000, 400, false, 600), 1148, 'a paused seek always reveals');
+  assert.equal(
+    playheadScroll(500, 0, 100, false),
+    425,
+    'a narrow viewport keeps the margin to a quarter of itself',
+  );
 });
 
 test('a paused landing stays between events and inside the clock ceiling', async () => {

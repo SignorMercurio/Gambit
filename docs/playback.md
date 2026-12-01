@@ -15,6 +15,19 @@ extend duration; neither drives the board.
   and arrow are invisible. `seekEvent` lands 0.5s past the event, clamped before the
   next one (`landBetween` in `src/lib/playback.ts`); gesture inserts use the same rule.
 
+## Ruler Zoom
+
+- Zoom (fit, 2×, 4×, 8×) is view state in `BoardColumn`: it widens the ruler's track
+  inside a scrolling viewport and never reaches the clock, so the same script, FEN and
+  time still render the same board. Session-only, and Present shares it.
+- The `Zoom` toggle cycles the levels; Ctrl/⌘+wheel on the ruler steps one level about
+  the pointer, through a native non-passive listener because it must cancel the
+  browser's page zoom.
+- Following the playhead is one pure rule, `playheadScroll` in `src/lib/playback.ts`.
+  Playback pages forward only when the playhead left the view by its own motion;
+  pressing play and any paused seek reveal it. Visual contract: DESIGN.md, Timeline
+  Ruler.
+
 ## Transport Keys
 
 One keymap, `handleTransportKey` in `App.tsx`, serves the window listener and the
@@ -87,7 +100,7 @@ Rules live in [src/lib/moveSound.ts](../src/lib/moveSound.ts) and
   round-robin pool, because at 4× moves can land closer together than the sample is
   long. A refused `play()` is swallowed.
 - Present mode keeps the sound. The transport's `SFX` toggle sits with the speed
-  selector inside `.transport-prefs` and appears in both modes. New transport
+  selector (and the ruler's `Zoom`) inside `.transport-prefs` and appears in both modes. New transport
   preferences go inside that wrapper: the console grid gives each child one named cell
   per tier.
 - The toggle gates the call, not the volume. It persists as `'0'`/`'1'` under

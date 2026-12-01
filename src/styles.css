@@ -592,15 +592,50 @@ input.t-now {
 .t-sep { color: var(--color-stage-mauve); opacity: 0.72; }
 .t-tot { color: var(--color-rim-light-pewter); opacity: 0.68; }
 
-/* Timeline ruler, three rows: marker pins (two lanes), the rail with fill +
-   playhead, and tick labels. The playhead line crosses all three. */
+/* Timeline ruler. `.timeline` is the viewport and the console's grid cell;
+   `.timeline-track` is the ruler itself, `--tl-zoom` viewports wide. At fit
+   the viewport does not scroll or clip, so the ruler draws as if there were
+   no viewport. */
 .timeline {
+  position: relative;
+  min-width: 0;
+}
+/* Zoomed, the viewport scrolls the track. It bleeds past its cell (padding
+   with an equal negative margin, so the cell keeps its size) by what the
+   track draws outside itself: the playhead crown and the upper lane's hit
+   boxes above, half a thumb at either end, the scrub input's 2px below. The
+   scrollbar is hidden so the ruler keeps its height; an edge fades while the
+   track continues past it (`data-more-*`, set by BoardColumn). */
+.timeline[data-zoomed] {
+  --tl-bleed-top: 9px;
+  --tl-fade-start: 0px;
+  --tl-fade-end: 0px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: var(--tl-bleed-top) 8px 2px;
+  margin: calc(-1 * var(--tl-bleed-top)) -8px -2px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--tl-fade-start),
+    black calc(100% - var(--tl-fade-end)),
+    transparent
+  );
+}
+.timeline[data-zoomed]::-webkit-scrollbar { display: none; }
+.timeline[data-more-start] { --tl-fade-start: 24px; }
+.timeline[data-more-end] { --tl-fade-end: 24px; }
+/* Three rows: marker pins (two lanes), the rail with fill + playhead, and
+   tick labels. The playhead line crosses all three. */
+.timeline-track {
   position: relative;
   display: grid;
   grid-template-rows: var(--tl-pin-row) var(--tl-rail) var(--tl-tick-row);
   row-gap: var(--tl-row-gap);
   align-items: center;
-  min-width: 0;
+  width: calc(var(--tl-zoom, 1) * 100%);
   padding: var(--tl-pad-top) 8px 0;
 }
 

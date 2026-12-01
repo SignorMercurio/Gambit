@@ -1,4 +1,4 @@
-// Pure playback policies, ruler hit-testing and transport step targets
+// Pure playback policies, ruler hit-testing, zoom and transport step targets
 // included; they describe clock behavior, never own clock state.
 
 // Formatters and generated script lines work in deciseconds; this bound keeps
@@ -94,20 +94,51 @@ function niceInterval(minimum: number): number {
   return step * magnitude;
 }
 
-export function timelineTicks(duration: number): number[] {
+// The ruler's zoom levels; 1 fits the whole timeline in the ruler's width.
+export const TIMELINE_ZOOMS = [1, 2, 4, 8] as const;
+export type TimelineZoom = (typeof TIMELINE_ZOOMS)[number];
+
+// A zoomed ruler is `zoom` rulers wide, so it carries that many times the
+// ticks at the interval a timeline `zoom` times shorter would get.
+export function timelineTicks(duration: number, zoom = 1): number[] {
   if (!Number.isFinite(duration) || duration <= 0) return [0];
-  const minimumInterval = duration / (MAX_TIMELINE_TICKS - 1);
+  const maxTicks = MAX_TIMELINE_TICKS * zoom;
+  const minimumInterval = duration / (maxTicks - 1);
   const interval = Math.max(
-    baseTickInterval(duration),
+    baseTickInterval(duration / zoom),
     niceInterval(minimumInterval),
   );
   const ticks: number[] = [];
-  const count = Math.min(MAX_TIMELINE_TICKS - 1, Math.floor(duration / interval));
+  const count = Math.min(maxTicks - 1, Math.floor(duration / interval));
   for (let i = 0; i <= count; i++) {
     const t = i * interval;
     ticks.push(t <= MAX_SAFE_PLAYBACK_SECONDS ? Math.round(t * 10) / 10 : t);
   }
   return ticks;
+}
+
+// Where a zoomed ruler scrolls to keep the playhead in view, or null when it
+// already is. `x`, `scrollLeft` and `view` are pixels along the ruler's track.
+// Playback pages forward, the playhead re-entering a tenth of the way in; a
+// paused seek takes the shortest scroll, plus a margin so the playhead never
+// sits on the edge. `from` is where the playhead was a frame ago, given while
+// playback runs on (not on the frame it starts): playback follows only a
+// playhead that left the view by its own motion, so a reader who scrolled
+// away is not dragged back.
+export function playheadScroll(
+  x: number,
+  scrollLeft: number,
+  view: number,
+  playing: boolean,
+  from?: number,
+): number | null {
+  const inView = (at: number) => at >= scrollLeft && at <= scrollLeft + view;
+  if (inView(x)) return null;
+  if (playing) {
+    return from !== undefined && !inView(from) ? null : Math.max(0, x - view / 10);
+  }
+  const margin = Math.min(48, view / 4);
+  return Math.max(0, x < scrollLeft ? x - margin : x - view + margin);
 }
 
 // The ruler pin a pointer at `x` means: the nearest pin center in its lane,

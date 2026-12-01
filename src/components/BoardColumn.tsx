@@ -2,15 +2,22 @@
 // one subtree that follows the playback clock frame by frame; `App` and the
 // editor panel re-render only when state or the reached event changes.
 
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AskCard } from './AskCard';
 import { Board } from './Board';
+import { useLatest } from './useLatest';
 import { useRovingTabIndex } from './useRovingTabIndex';
 import type { BoardOrientation } from '../lib/boardOrientation';
 import type { GameState } from '../lib/chess';
 import { useClockTime, type Clock } from '../lib/clock';
 import { moveSoundKey, useMoveSound } from '../lib/moveSound';
-import { nearestPin, timelineTicks } from '../lib/playback';
+import {
+  TIMELINE_ZOOMS,
+  type TimelineZoom,
+  nearestPin,
+  playheadScroll,
+  timelineTicks,
+} from '../lib/playback';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
 import { markerColors, markerForms, markerKindFor, markerLanes } from '../lib/tokens';
@@ -59,6 +66,12 @@ const REWIND_GLYPH = (
 );
 
 const SPEEDS = [0.5, 1, 2, 4];
+
+// The zoomed ruler's edge fades say which way it continues.
+function syncEdges(view: HTMLElement) {
+  view.toggleAttribute('data-more-start', view.scrollLeft > 1);
+  view.toggleAttribute('data-more-end', view.scrollLeft + view.clientWidth < view.scrollWidth - 1);
+}
 
 // A pointer press lands on whichever pin's hit box is DOM-last, so it is
 // re-aimed at the pin nearest in x within the hit pin's lane. The hit box
@@ -258,20 +271,100 @@ export function BoardColumn(p: BoardColumnProps) {
     [sizerCues, asks],
   );
 
+  // Ruler zoom is view state: it widens the track inside the ruler's viewport
+  // and never touches the clock.
+  const [zoom, setZoom] = useState<TimelineZoom>(1);
+  const viewRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  // What a zoom change holds still: a point of the track (as a fraction) and
+  // the screen x it sat at.
+  const zoomAnchorRef = useRef<{ frac: number; x: number } | null>(null);
+  const zoomRef = useLatest(zoom);
+  // `clientX` anchors the pointer (wheel zoom); otherwise the playhead when it
+  // is in view, else the viewport's centre.
+  const zoomTo = useCallback(
+    (next: TimelineZoom, clientX?: number) => {
+      const view = viewRef.current;
+      const track = trackRef.current;
+      if (!view || !track || next === zoomRef.current) return;
+      const viewBox = view.getBoundingClientRect();
+      const trackBox = track.getBoundingClientRect();
+      const playX = trackBox.left + (clock.get() / duration) * trackBox.width;
+      const x =
+        clientX ??
+        (playX >= viewBox.left && playX <= viewBox.right ? playX : viewBox.left + viewBox.width / 2);
+      zoomAnchorRef.current = { frac: (x - trackBox.left) / trackBox.width, x };
+      // Fit is not a scroll container, so its offset is cleared while it still is one.
+      if (next === 1) view.scrollLeft = 0;
+      setZoom(next);
+    },
+    [clock, duration, zoomRef],
+  );
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    const track = trackRef.current;
+    const anchor = zoomAnchorRef.current;
+    zoomAnchorRef.current = null;
+    if (view && track && anchor && zoom > 1) {
+      const trackBox = track.getBoundingClientRect();
+      view.scrollLeft += trackBox.left + anchor.frac * trackBox.width - anchor.x;
+    }
+    if (view) syncEdges(view);
+  }, [zoom]);
+  // Follow the playhead on a zoomed ruler, by `playheadScroll`'s rule.
+  const lastFrameRef = useRef({ time, playing: p.playing });
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    const track = trackRef.current;
+    const last = lastFrameRef.current;
+    lastFrameRef.current = { time, playing: p.playing };
+    const started = p.playing && !last.playing;
+    if (zoom === 1 || !view || !track || (time === last.time && !started)) return;
+    const xOf = (t: number) => track.offsetLeft + (t / duration) * track.offsetWidth;
+    const next = playheadScroll(
+      xOf(time),
+      view.scrollLeft,
+      view.clientWidth,
+      p.playing,
+      started ? undefined : xOf(last.time),
+    );
+    if (next !== null) view.scrollLeft = next;
+  });
+  // Ctrl/Cmd+wheel (a trackpad pinch arrives as one) steps the zoom about the
+  // pointer. A native listener: React's wheel listener is passive, and this
+  // must cancel the browser's own page zoom.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    let travel = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      travel += e.deltaY;
+      if (Math.abs(travel) < 40) return;
+      const at = TIMELINE_ZOOMS.indexOf(zoomRef.current);
+      const next = TIMELINE_ZOOMS[at + (travel < 0 ? 1 : -1)];
+      travel = 0;
+      if (next) zoomTo(next, e.clientX);
+    };
+    view.addEventListener('wheel', onWheel, { passive: false });
+    return () => view.removeEventListener('wheel', onWheel);
+  }, [zoomTo, zoomRef]);
+
   // Clock-independent rows are memoized so a tick skips them.
   const tickRow = useMemo(
     () => (
       <div className="timeline-ticks" aria-hidden="true">
-        {timelineTicks(duration).map((t) => (
+        {timelineTicks(duration, zoom).map((t) => (
           <span key={t} className="timeline-tick" style={{ left: `${(t / duration) * 100}%` }}>
             {fmtTime(t)}
           </span>
         ))}
       </div>
     ),
-    [duration],
+    [duration, zoom],
   );
-  // Rate and SFX share one wrapper: the transport grid names one cell per
+  // Rate, SFX and ruler zoom share one wrapper: the transport grid names one cell per
   // child, so a second bare child would auto-place into a free cell.
   const transportPrefs = useMemo(
     () => (
@@ -299,9 +392,22 @@ export function BoardColumn(p: BoardColumnProps) {
         >
           SFX
         </button>
+        {/* One button cycles the levels; the ruler itself shows the result. */}
+        <button
+          type="button"
+          className="mute-btn"
+          aria-pressed={zoom > 1}
+          aria-label={`Timeline zoom, ${zoom}×`}
+          title={`Timeline zoom ${zoom}× (Ctrl/⌘+scroll on the ruler)`}
+          onClick={() =>
+            zoomTo(TIMELINE_ZOOMS[(TIMELINE_ZOOMS.indexOf(zoom) + 1) % TIMELINE_ZOOMS.length])
+          }
+        >
+          Zoom
+        </button>
       </div>
     ),
-    [speed, moveSoundOn, onSpeed, onToggleMoveSound],
+    [speed, moveSoundOn, onSpeed, onToggleMoveSound, zoom, zoomTo],
   );
 
   const playState: PlayState = p.playing ? 'pause' : time >= duration ? 'replay' : 'play';
@@ -438,7 +544,17 @@ export function BoardColumn(p: BoardColumnProps) {
 
         <TimeReadout clock={clock} nowText={currentTimeText} totText={durationText} duration={duration} />
 
-        <div className="timeline">
+        <div
+          className="timeline"
+          ref={viewRef}
+          data-zoomed={zoom > 1 || undefined}
+          onScroll={(e) => syncEdges(e.currentTarget)}
+        >
+          <div
+            className="timeline-track"
+            ref={trackRef}
+            style={{ '--tl-zoom': zoom } as CSSProperties}
+          >
           {timelinePins}
           <div className="timeline-rail">
             <div className="scrub-fill" style={{ width: `${(time / duration) * 100}%` }} />
@@ -467,6 +583,7 @@ export function BoardColumn(p: BoardColumnProps) {
             aria-label="Timeline position"
             aria-valuetext={timeRangeText}
           />
+          </div>
         </div>
 
         {transportPrefs}

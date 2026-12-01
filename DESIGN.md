@@ -375,7 +375,7 @@ Enforced by `two kinds that share a color differ in form`, `every marker form ha
 
 ### Signature Component: the Pro-Grade Timeline Ruler
 
-The controls row is a 5-column grid: Play, Restart, time readout, **ruler (1fr)**, and the preferences pair (speed + move-sound) in one track.
+The controls row is a 5-column grid: Play, Restart, time readout, **ruler (1fr)**, and the preferences group (speed, move-sound, ruler zoom) in one track.
 
 - **Pin row (26px), two 12px lanes (`--tl-lane`), 2px apart.** Kind-shaped pins above the rail, split by `data-lane` (§5 Event-kind markers) so a dense script never fuses into one colour band; error lines pin as vermillion pennants in the lower lane.
   - 5×12 at rest, filling the lane; stack segments and the pennant point take 35% (4.2px), never a 1px detail. Hover (`data-aim`) and focus grow via `transform: scaleY(1.375)`, never height.
@@ -389,6 +389,12 @@ The controls row is a 5-column grid: Play, Restart, time readout, **ruler (1fr)*
 - **Tick row (14px).** Mono 10.5px / 500 foley-slate labels under 1px `tonal-white-10` ticks. Base interval 5s (≤30s scripts), 10s (≤60s), 15s (≤90s), 30s (≤180s), 60s above; widened to stay within 24 ticks. Enforced by `timeline ticks stay readable and bounded` (`test/playback.test.mjs`).
 - **Playhead.** A 1px `sodium-chalk` strand across all rows, capped at the rail center by a 14×14 thumb with the halo. The thumb offset is a `calc()` over the `--tl-*` tokens (`crown + padding + pin row + gap + half the rail`), never a literal, or it slides into the pin row and can't be dragged. Enforced by `the scrub thumb sits on the rail` and `pin lanes split the pin row and their hit boxes never meet` (`test/styles.test.mjs`).
 - **Height.** 58px: 2px pad + 26px pins + 5px gap + 6px rail + 5px gap + 14px ticks. Present's measured `--present-bar-height` (88px) follows it.
+- **Zoom.** Fit, 2×, 4×, 8× (`TIMELINE_ZOOMS`): the dense-script answer the lanes alone cannot give. `.timeline` is the viewport and `.timeline-track`, `--tl-zoom` viewports wide, is the ruler; every pin, tick and the playhead keep their percentage positions.
+  - `Zoom` in the preferences group cycles the levels (the toggle's geometry and pressed state, pressed when zoomed); Ctrl/⌘+wheel on the ruler, which is also a trackpad pinch, steps one level about the pointer. A zoom change holds the time under the pointer still, else the playhead, else the viewport's centre.
+  - Zoomed, the viewport scrolls with no scrollbar, so the ruler keeps its 58px. It bleeds past its cell (padding with an equal negative margin) by what the track draws outside itself, and a 24px edge fade marks each side the ruler continues on. At fit it is not a scroll container at all.
+  - Ticks scale with the level: up to 24 per viewport width, at the interval a timeline that many times shorter would get.
+  - The playhead is followed, not chased: playback pages forward when the playhead leaves by its own motion, re-entering a tenth of the way in, and leaves the view alone once the reader has scrolled away; pressing play and any paused seek reveal it (`playheadScroll`, `src/lib/playback.ts`).
+  - Zoom is view state: session-only, shared with Present, and never an input to the board. Enforced by `a zoomed ruler keeps its cell and clips nothing it draws` (`test/styles.test.mjs`), `a zoomed ruler carries proportionally more ticks, still bounded` and `a zoomed ruler scrolls only to bring the playhead back into view` (`test/playback.test.mjs`).
 
 A transparent `<input type="range">` covers the ruler, so drag works anywhere but the pins. Because a scrub parks focus on the range, the range mirrors the transport keys (Space toggles, ←/→ step 1s, Shift+←/→ 0.1s, Alt+←/→ previous / next event): scrubbing never leaves the keyboard dead. The keymap and its exemptions are in docs/playback.md.
 

@@ -312,7 +312,7 @@ test('the scrub thumb sits on the rail', async () => {
     }
     // The grid it is derived from must be the grid that is actually drawn.
     assert.match(
-      cssRule('.timeline'),
+      cssRule('.timeline-track'),
       /grid-template-rows:\s*var\(--tl-pin-row\) var\(--tl-rail\)/,
       'the ruler rows and the thumb offset read the same tokens',
     );
@@ -334,6 +334,36 @@ test('the scrub thumb sits on the rail', async () => {
       'the playhead strand and the thumb share one crown',
     );
   }
+});
+
+test('a zoomed ruler keeps its cell and clips nothing it draws', async () => {
+  const root = cssRule(':root');
+  // Fit must not be a scroll container: the thumb and the pin hit boxes
+  // overhang the track, and a scrollport would make them a few px of scroll.
+  assert.doesNotMatch(cssRule('.timeline'), /overflow/, 'at fit the viewport neither scrolls nor clips');
+  const zoomed = cssRule('.timeline[data-zoomed]');
+  assert.match(zoomed, /overflow-x:\s*auto/);
+  assert.match(zoomed, /scrollbar-width:\s*none/, 'a scrollbar would add to the ruler\'s height');
+  // The bleed is padding with an equal negative margin, so the grid cell and
+  // the console's height are those of the fit ruler.
+  assert.match(zoomed, /padding:\s*var\(--tl-bleed-top\) 8px 2px;/);
+  assert.match(zoomed, /margin:\s*calc\(-1 \* var\(--tl-bleed-top\)\) -8px -2px;/);
+  // Above the track: the playhead crown, and the upper lane's hit box, which
+  // rises from the pin row (one pad-top below the track's top).
+  const bleedTop = cssNum(zoomed, '--tl-bleed-top');
+  const [hitRise] = cssLengths(cssRule(".marker[data-lane='upper']::before"), 'inset');
+  assert.ok(bleedTop >= cssNum(root, '--tl-crown'), 'the crown stays inside the scrollport');
+  assert.ok(
+    bleedTop >= -hitRise - cssNum(root, '--tl-pad-top'),
+    'the upper lane keeps its whole hit box',
+  );
+  // At either end: half a thumb, and the pins' side hit extension.
+  assert.ok(8 >= cssNum(cssRule('.playhead-thumb'), 'width') / 2, 'half the thumb fits the side bleed');
+  assert.match(
+    cssRule('.timeline-track'),
+    /width:\s*calc\(var\(--tl-zoom, 1\) \* 100%\)/,
+    'the track is `zoom` viewports wide',
+  );
 });
 
 test('pin lanes split the pin row and their hit boxes never meet', async () => {
