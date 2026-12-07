@@ -69,3 +69,8 @@ test('the card shows whole seconds left and the spent share of the ring', async 
   assert.match(askCardAt(ask.t + 1.5), /stroke-dashoffset="50"/);
   assert.match(askCardAt(ask.t), /aria-hidden="true"/, 'the countdown stays out of the live region');
 });
+
+test('br/ml never restore a question card', async () => {
+  const events = parseScript('[1] ask 10 A?\n[2] br\n[3] ask 1 B?\n[5] ml');
+  assert.equal(activeAskAt(events, 6), null, "the variation's expired card ends A, and ml does not bring it back");
+});

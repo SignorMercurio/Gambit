@@ -29,16 +29,16 @@ export const markerColors: Record<MarkerKind, string> = {
 
 // A rejected line keeps its parsed kind but is marked as an error. The
 // timeline pin and the move-list dot both go through this so one event reads
-// identically on both (DESIGN.md).
+// identically on both.
 export const markerKindFor = (
   kind: MarkerKind,
   line: number,
   errorLines: ReadonlySet<number>,
 ): MarkerKind => (errorLines.has(line) ? 'err' : kind);
 
-// Pin shape by kind, decodable in grayscale (DESIGN.md "Event-kind markers");
-// `.marker` keys off `data-form`. Kinds sharing a `markerColors` entry never
-// share a form, except mind/reveal (test/commands.test.mjs).
+// Pin shape by kind, decodable in grayscale; `.marker` keys off `data-form`.
+// Kinds sharing a `markerColors` entry never share a form, except mind/reveal
+// (test/commands.test.mjs).
 type PinForm = 'bar' | 'capsule' | 'hollow' | 'pennant' | 'stack';
 
 export const markerForms: Record<MarkerKind, PinForm> = {
@@ -58,10 +58,10 @@ export const markerForms: Record<MarkerKind, PinForm> = {
   ask: 'hollow',
 };
 
-// Pin lane by kind (DESIGN.md "Signature Component"); `.marker` keys off
-// `data-lane`. The lower lane, on the rail, holds what changes or structures
-// the position, error lines included; the upper lane holds marks drawn on top
-// of it. Two lanes halve the crowding a dense script puts on one row.
+// Pin lane by kind; `.marker` keys off `data-lane`. The lower lane, on the
+// rail, holds what changes or structures the position, error lines included;
+// the upper lane holds marks drawn on top of it. Two lanes halve the crowding
+// a dense script puts on one row.
 type PinLane = 'upper' | 'lower';
 
 export const markerLanes: Record<MarkerKind, PinLane> = {
@@ -95,8 +95,8 @@ export const tokens = {
   mindVoidDark: '#0f1526',
   mindCoordInk: '#c8d0e6',
 
-  // Board overlays (DESIGN.md "The teacher's mark and the tool's mark"). Both
-  // are amber, so they differ in form: flood = last move, ring = authored `hl`.
+  // Board overlays. Both are amber, so they differ in form: flood = last
+  // move, ring = authored `hl`.
   boardLastMoveOnLight: 'rgba(255, 213, 79, 0.42)',
   // Blue is amber's near-complement: below ~0.7 the mix greys out to khaki.
   boardLastMoveOnDark: 'rgba(255, 213, 79, 0.72)',
@@ -116,8 +116,8 @@ export const tokens = {
     'radial-gradient(circle, rgba(255,180,90,0.7), rgba(255,180,90,0))',
 } as const;
 
-// Move-quality palette (DESIGN.md "Move-Quality Marks"): chess.com's colors,
-// a deliberate PRODUCT.md exception. The contrast costs (white ink under 3:1 on
+// Move-quality palette: chess.com's colors, copied on purpose as the one
+// exception to keeping visual distance from it. The contrast costs (white ink under 3:1 on
 // `mistake` and `brilliant`, `great` near the dark square) are accepted; the
 // badge shadow in Board.tsx offsets them.
 export const annotationColors: Record<MoveAnnotation, string> = {

@@ -1,3 +1,9 @@
+// Board rendering, highlights, arrows, badges and the editing gesture layer.
+// `HlRing`, `BadgeDisc` and `LastMoveRect` return elements, not props bags, so
+// a call site cannot restate a mark's geometry and the live overlay and the
+// gesture preview draw the same mark. Legal targets come from `chess.ts`; a
+// refused move-start goes up through `onMoveRejected`, worded elsewhere.
+
 import {
   useEffect,
   useMemo,
@@ -272,7 +278,7 @@ const isLightSquare = (f: number, r: number) => (f + r) % 2 === 1;
 const lastMoveFill = (f: number, r: number) =>
   isLightSquare(f, r) ? tokens.boardLastMoveOnLight : tokens.boardLastMoveOnDark;
 // Ink that stays readable on either square color — the coordinate-label
-// pairing, which the gesture marks share (DESIGN.md, Move gestures).
+// pairing, which the gesture marks share.
 const coordInk = (isLight: boolean) => (isLight ? tokens.coordOnLight : tokens.coordOnDark);
 
 // The two squares a last move paints, origin first. An annotated move repaints
@@ -508,11 +514,15 @@ const coordSet = (orientation: BoardOrientation) => {
 };
 const COORDS = { white: coordSet('white'), black: coordSet('black') };
 
-// The board's stack; the code half of the layer table in docs/design.md. The
+// The board's stack, bottom to top: squares, void, last-move flood, `hl`
+// rings and check glow share the base SVG (its `<defs>` live there once, since
+// ids are document-global); then pieces; coordinates, arrows and the
+// editor-only gesture preview; capture flash; move-quality badge. A new layer
+// declares its plane here instead of landing wherever the DOM puts it. The
 // squares plane is the base and takes no entry. Per-piece 1/4/5 z-indexes live
 // inside the pieces layer's stacking context and are not sourced from here.
 // The board is not its own stacking context, so these meet the page's
-// z-indexes; 3 is the plane DESIGN.md names for the gesture preview.
+// z-indexes.
 const BOARD_LAYER_Z = {
   pieces: 1,
   // Arrows and the gesture preview share a plane so a preview reads exactly

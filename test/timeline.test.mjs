@@ -203,3 +203,7 @@ test('an invalid rp step is a parse error', async () => {
 test('the clock readout never formats Infinity or NaN', async () => {
   assert.doesNotMatch(fmtTime(Number.MAX_VALUE), /Infinity|NaN/);
 });
+
+test('arrow squares are validated before the board sees them', async () => {
+  assert.equal(parseScript('[1] arrow a1->z9')[0].error, 'Invalid arrow');
+});

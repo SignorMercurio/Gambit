@@ -215,3 +215,10 @@ test('playSAN is memoized by position and SAN', async () => {
   assert.ok(Object.isFrozen(played) && Object.isFrozen(played.move.from));
   assert.equal(Chess.playSAN('e5', startingState), null);
 });
+
+test('a capture marker must match the resolved move', async () => {
+  assert.equal(Chess.parseSAN('Nxf3', startingState), null, 'an x on a quiet move is a typo, not a capture');
+  const pawnTakes = Chess.stateFromFEN('7k/8/8/3p4/4P3/8/8/7K w - - 0 1');
+  assert.ok(Chess.parseSAN('exd5', pawnTakes));
+  assert.equal(Chess.parseSAN('ed5', pawnTakes), null, 'quiet SAN never hides a capture');
+});

@@ -19,7 +19,7 @@ Open the URL Vite prints (typically http://localhost:5173).
 
 ```
 [mm:ss] e4!                 # SAN move; optional quality suffix: !!, !, ?, or ??
-[mm:ss] hl d4,e4 pin        # highlight squares; optional pin lasts until cl/rs/st/fen
+[mm:ss] hl d4,e4 pin        # highlight squares (also accepts "highlight"); optional pin lasts until cl/rs/st/fen
 [mm:ss] f1->c4 pin          # arrow; pin is optional; also accepts →, "to", or "arrow"
 [mm:ss] cl                  # clear annotations (also accepts "clear")
 [mm:ss] rs                  # reset to the configured Start FEN (also accepts "reset")
@@ -90,8 +90,7 @@ npm test          # node --test "test/*.test.mjs", one file per module
 npm run build
 ```
 
-See [docs/](./docs) for contributor documentation: architecture, the script
-language, editing, playback, design, testing, and asset notes.
+Contributor notes: [AGENTS.md](AGENTS.md); the test suite is the specification.
 
 ## Credits
 

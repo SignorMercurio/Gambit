@@ -95,3 +95,17 @@ export const contrast = (a, b) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
+
+// The palette: DESIGN.md's frontmatter `colors:` block, the one list of base
+// hues. The stylesheet and the SVG tokens draw from it; a test that finds a
+// color outside it has found a new hue that skipped the palette.
+const design = await readFile(new URL('../DESIGN.md', import.meta.url), 'utf8');
+const colorBlock = design.match(/^colors:\n((?: {2}.+\n)+)/m);
+assert.ok(colorBlock, 'DESIGN.md frontmatter declares colors:');
+export const palette = new Map(
+  [...colorBlock[1].matchAll(/^ {2}([\w-]+):\s*"(#[0-9a-f]{6})"/gim)].map(([, name, hex]) => [
+    name,
+    hex.toLowerCase(),
+  ]),
+);
+export const rgbOf = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(',');

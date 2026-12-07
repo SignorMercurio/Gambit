@@ -11,6 +11,7 @@ const {
   MAX_LIVE_ARROWS,
   buildWorld,
   setupFromFen,
+  worldFrameAtTime,
 } = await load('/src/lib/world.ts');
 const Chess = await load('/src/lib/chess.ts');
 
@@ -262,4 +263,53 @@ test('restating a highlight does not stack, and a pin outlasts it', async () => 
   );
   const pinnedRestatement = worldFrom('[1] hl e4 pin\n[2] hl e4\n[99] Nf3');
   assert.equal(pinnedRestatement.snapshots.at(-1).highlights[0]?.pinned, true);
+});
+
+test('a shape-recognised arrow with a bad square draws nothing', async () => {
+  const world = worldFrom('[1] a1->z9');
+  assert.equal(world.scriptErrors.length, 1);
+  assert.deepEqual(world.snapshots[1].arrows, []);
+});
+
+test('rs restores the Start FEN, st the standard position, and both clear transient visuals', async () => {
+  const kings = setupFromFen('4k3/8/8/8/8/8/8/4K3 w - - 0 1');
+  const world = buildWorld(
+    parseScript('[1] Kd2\n[2] hl e4 pin\n[3] a1->a2 pin\n[4] rs\n[5] Kd2\n[6] hl e4 pin\n[7] st'),
+    kings,
+  );
+  assert.deepEqual(world.scriptErrors, []);
+  const afterRs = world.snapshots[4];
+  const afterSt = world.snapshots[7];
+  assert.equal(afterRs.chessState.fen, '4k3/8/8/8/8/8/8/4K3 w - - 0 1');
+  assert.equal(afterSt.chessState.fen, Chess.STARTING_FEN);
+  for (const snapshot of [afterRs, afterSt]) {
+    assert.deepEqual(
+      [snapshot.highlights, snapshot.arrows, snapshot.lastMove, snapshot.lastCapture],
+      [[], [], null, null],
+    );
+  }
+});
+
+test("br's timestamp only orders: any value between its neighbours renders the same", async () => {
+  const early = worldWithEvents('[1] e4\n[1.2] br\n[3] e5\n[4] ml');
+  const late = worldWithEvents('[1] e4\n[2.8] br\n[3] e5\n[4] ml');
+  // branchDepth is structure for the move lists, not something the board draws.
+  const board = ({ world, events }, time) => {
+    const { snapshot, ...frame } = worldFrameAtTime(world, events, time);
+    const { branchDepth, ...drawn } = snapshot;
+    return { ...frame, drawn };
+  };
+  for (const time of [1.5, 3.5, 4.2, 5]) {
+    assert.deepEqual(board(early, time), board(late, time), `frame at ${time}s`);
+  }
+});
+
+test('check follows the position, never a + in the SAN', async () => {
+  // Qh5 gives check whether or not the author wrote the suffix, and a `fen`
+  // into a checked position has no SAN at all.
+  const { snapshots } = worldFrom('[00:01] e4\n[00:02] f6\n[00:03] Qh5\n[00:04] fen 4k3/8/8/8/8/8/8/4R1K1 b - - 0 1\n[00:05] st');
+  assert.equal(snapshots[2].check, null);
+  assert.equal(snapshots[3].check?.sq, 'e8');
+  assert.equal(snapshots[4].check?.sq, 'e8');
+  assert.equal(snapshots[5].check, null);
 });

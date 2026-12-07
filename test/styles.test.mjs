@@ -3,13 +3,13 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareStyles, cssRules, cssRule, cssNum, cssLengths, styleRegions, mediaRegions, axis, contrast } from './css.mjs';
+import { bareStyles, cssRules, cssRule, cssNum, cssLengths, styleRegions, mediaRegions, axis, contrast, palette, rgbOf } from './css.mjs';
 
 
 test('the recording frame is an authored size, never viewport-derived', async () => {
   assert.match(bareStyles, /--artifact-fit-width:\s*var\(--artifact-width\)/);
   assert.match(bareStyles, /@media \(max-width:\s*1240px\)/);
-  // An allowlist over both artifact tokens (docs/design.md): banning `100dvh`
+  // An allowlist over both artifact tokens: banning `100dvh`
   // alone lets `100vh`, `90svh` and `clamp(…dvh…)` through, and checking only
   // the outer token misses a viewport-derived `--artifact-width`.
   const fitValues = [
@@ -625,4 +625,120 @@ test("the mind's-eye void is not a CSS fill swap", async () => {
     /\.board--mind/,
     'mind mode must not re-grow a CSS fill swap — the void is derived from the clock',
   );
+});
+
+// Each declaration with the property that owns it, so a rule can ask where a
+// literal sits, not only whether it appears.
+const declarations = [...bareStyles.matchAll(/([\w-]+)\s*:\s*([^;{}]+)[;}]/g)].map(([, prop, value]) => ({
+  prop,
+  value,
+}));
+
+test('every stylesheet hex is a palette color', async () => {
+  const known = new Set(palette.values());
+  for (const [hex] of bareStyles.matchAll(/#[0-9a-f]{3,8}\b/gi)) {
+    assert.ok(known.has(hex.toLowerCase()), `${hex} is not in DESIGN.md's palette; new hues go through the palette`);
+  }
+});
+
+test('every rgba literal decomposes to a palette color or a sanctioned ink', async () => {
+  const paletteRgb = new Set([...palette.values()].map(rgbOf));
+  // The two non-palette inks, each confined to where it is sanctioned: white
+  // only as the tonal ladder's tokens, shadow inks only inside shadows.
+  const shadowProps = /^(?:box-shadow|filter|--shadow-[\w-]+)$/;
+  for (const { prop, value } of declarations) {
+    for (const [, r, g, b] of value.matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/g)) {
+      const rgb = `${r},${g},${b}`;
+      if (paletteRgb.has(rgb)) continue;
+      if (rgb === '255,255,255') {
+        assert.match(prop, /^--tonal-white-\d+$/, `raw white in ${prop}: use a --tonal-white-* stop`);
+      } else if (rgb === '0,0,0' || rgb === '20,30,60') {
+        assert.match(prop, shadowProps, `shadow ink rgb(${rgb}) outside a shadow, in ${prop}`);
+      } else {
+        assert.fail(`rgb(${rgb}) in ${prop} is not a palette color`);
+      }
+    }
+  }
+});
+
+test('the tonal ladder is the only white, and no chrome is pure black', async () => {
+  assert.doesNotMatch(bareStyles, /#(?:fff|ffffff|000|000000)\b/i, 'Stagewell Black is the floor, Sodium Chalk the ceiling');
+});
+
+test('radii cap at 16px', async () => {
+  for (const { prop, value } of declarations) {
+    if (!/radius/.test(prop) || prop === '--radius-pill') continue;
+    for (const [, n] of value.matchAll(/(-?[\d.]+)px/g)) {
+      assert.ok(Number(n) <= 16, `${prop}: ${value.trim()} exceeds rounded.xl`);
+    }
+  }
+});
+
+test('backdrop blur stays at the 8px ceiling', async () => {
+  for (const { prop, value } of declarations) {
+    if (prop !== 'backdrop-filter') continue;
+    for (const [, n] of value.matchAll(/blur\(([\d.]+)px\)/g)) {
+      assert.ok(Number(n) <= 8, `backdrop-filter: ${value.trim()} is decorative glass`);
+    }
+  }
+});
+
+test('no gradient text', async () => {
+  assert.doesNotMatch(bareStyles, /background-clip:\s*text/);
+});
+
+test('fonts block rather than swap, and load from this origin', async () => {
+  const faces = cssRules('@font-face');
+  assert.ok(faces.length > 0);
+  for (const face of faces) {
+    assert.match(face, /font-display:\s*block/, 'a swap would reflow mid-recording');
+    for (const [, src] of face.matchAll(/url\(([^)]+)\)/g)) {
+      assert.match(src, /^['"]?\//, `${src} must be served from this origin`);
+    }
+  }
+});
+
+test('transitions animate paint, never layout', async () => {
+  const paint = new Set(['transform', 'opacity', 'box-shadow', 'color', 'background', 'border-color', 'none']);
+  for (const { prop, value } of declarations) {
+    if (prop !== 'transition' && prop !== 'transition-property') continue;
+    for (const part of value.split(',')) {
+      const animated = part.trim().split(/\s+/)[0];
+      assert.ok(paint.has(animated), `transition on ${animated}: animate transform/opacity, not layout`);
+    }
+  }
+});
+
+test('text sizes stay on the type ramp', async () => {
+  // Display, Headline, Title (and its compact 11px), Numeric/Body, Caption,
+  // Label, Present body. 12px and 14px are icon glyphs, each in one rule.
+  const ramp = new Set([23, 13, 12.5, 11, 11.5, 10.5, 15]);
+  const glyphRules = { 12: '.pgn-x', 14: '.insert-plus' };
+  for (const rule of bareStyles.match(/[^{}]+\{[^{}]*font-size:[^{}]*\}/g) ?? []) {
+    const selector = rule.slice(0, rule.indexOf('{')).trim();
+    for (const [, n] of rule.matchAll(/font-size:\s*([\d.]+)px/g)) {
+      const size = Number(n);
+      if (ramp.has(size)) continue;
+      assert.equal(selector, glyphRules[size], `${size}px text in ${selector} is off the ramp`);
+    }
+  }
+});
+
+test('a render hides the transport and turns wall-clock transitions off', async () => {
+  assert.match(cssRule('.app--render .controls'), /visibility:\s*hidden/);
+  assert.match(bareStyles, /\.app--render \*[^{]*\{\s*transition:\s*none !important/);
+});
+
+test('easing never overshoots: no bounce, no spring', async () => {
+  const curve = /cubic-bezier\(\s*[-\d.]+\s*,\s*([-\d.]+)\s*,\s*[-\d.]+\s*,\s*([-\d.]+)\s*\)/g;
+  for (const [fn, y1, y2] of bareStyles.matchAll(curve)) {
+    for (const y of [y1, y2]) assert.ok(Number(y) >= 0 && Number(y) <= 1, `${fn} overshoots its target`);
+  }
+  assert.doesNotMatch(bareStyles, /[\s:,]linear\(/, 'a linear() easing is how CSS spells a spring');
+});
+
+test('the display size is set once, on the wordmark', async () => {
+  const display = bareStyles.match(/[^{}]+\{[^{}]*font-size:\s*23px[^{}]*\}/g) ?? [];
+  assert.equal(display.length, 1, 'a larger label uses a larger Headline, not a second Display');
+  assert.equal(display[0].slice(0, display[0].indexOf('{')).trim(), '.app-title');
 });

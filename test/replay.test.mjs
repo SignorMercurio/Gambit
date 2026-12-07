@@ -280,3 +280,11 @@ test('a hundred replays keep a hundred templates', async () => {
     assert.equal(sequence.moveCount, 100);
   }
 });
+
+test('a replay past the playback ceiling is rejected', async () => {
+  const { MAX_SCRIPT_TIMESTAMP_SECONDS } = await load('/src/lib/playback.ts');
+  assert.deepEqual(
+    worldFrom(`[1] e4\n[${MAX_SCRIPT_TIMESTAMP_SECONDS}] rp`).scriptErrors.map((e) => e.error),
+    ['Replay exceeds the maximum playback time'],
+  );
+});

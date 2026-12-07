@@ -75,7 +75,7 @@
   --color-error-text: #ffb4b4;
   --color-reset-text: #ff9b9b;
   /* Tonal whites: 04/06/10/12 are the interactive-state ladder; 08 is the
-     structural rail wash documented in DESIGN.md. */
+     structural rail wash. */
   --tonal-white-04: rgba(255, 255, 255, 0.04);
   --tonal-white-06: rgba(255, 255, 255, 0.06);
   --tonal-white-08: rgba(255, 255, 255, 0.08);
@@ -1792,8 +1792,8 @@ button.insert-item:hover { background: var(--tonal-white-08); }
    paint without scrolling: 720px where board + cue + console fit (1000px tall
    and up), 640px below that, 560px on short laptops. Each is an authored size,
    never a viewport formula, and the page still scrolls rather than shrink
-   further. Thresholds are measured against the composed column (see
-   DESIGN.md §1), so retune them when chrome height changes.
+   further. Thresholds are measured against the composed column, so
+   retune them when chrome height changes.
    Declared after the taller height tiers they overlap, and 640 before 560:
    media queries add no specificity, so source order wins. */
 @media (min-width: 1081px) and (max-height: 999px) {
@@ -1828,7 +1828,7 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 
 /* =====================================================================
-   Board surface: one ambient floor shadow (DESIGN.md "Board ambient"); pieces
+   Board surface: one ambient floor shadow; pieces
    carry a drop shadow that deepens while sliding. CSS, not JS tokens: the PNG
    export inlines computed styles.
    ===================================================================== */

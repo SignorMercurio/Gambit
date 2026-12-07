@@ -1,3 +1,12 @@
+// The sole chess.js adapter (test/boundaries.test.mjs holds that). `GameState`
+// is a frozen canonical-FEN value: no mutable library instance or library type
+// crosses into the timeline or React. Gambit's board is rank-1-first with
+// `[file, rank]` moves; chess.js is a8-first with algebraic squares, and the
+// mapping stays here, as do quality-suffix parsing and edit-rejection prose.
+// `legalMoves` memoizes by `GameState` identity and `playSAN` by `fen|SAN` in a
+// bounded LRU, so a rebuild after a tail edit replays the unchanged prefix
+// from cache and gets back the same `GameState` objects.
+
 import { Chess as ChessJs, DEFAULT_POSITION, type Move as ChessJsMove } from 'chess.js';
 
 export type Side = 'w' | 'b';

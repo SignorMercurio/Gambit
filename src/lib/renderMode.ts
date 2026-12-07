@@ -44,8 +44,9 @@ export function installRenderHandle(clock: Clock, source: () => RenderSource): (
       const key = moveKeyAt(time);
       const landed = shouldPlayMoveSound(previous, key, true);
       previous = key;
-      // One frame for React's commit and effects, one for the paint; measured
-      // in docs/playback.md.
+      // One frame for React's commit and effects, one for the paint. Measured,
+      // not assumed: one frame renders ~10% faster and never showed a stale
+      // frame, but left more frames a few levels off the two-frame result.
       await nextFrame();
       await nextFrame();
       return landed;
