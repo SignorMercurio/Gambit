@@ -14,9 +14,6 @@ dist-ssr
 .agents
 .claude/
 
-# Impeccable skill state (critique snapshots, live-mode config)
-.impeccable/
-
 # TS / Vite incremental build artifacts
 *.tsbuildinfo
 vite.config.js
@@ -32,6 +29,3 @@ vite.config.d.ts
 .idea
 .vscode/*
 !.vscode/extensions.json
-
-# Local skill lockfile
-skills-lock.json
