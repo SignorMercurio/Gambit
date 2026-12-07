@@ -16,6 +16,7 @@ const {
   stepEventIndex,
   stepTenth,
   timelineTicks,
+  transportAction,
 } = await load('/src/lib/playback.ts');
 const { createClock } = await load('/src/lib/clock.ts');
 
@@ -157,4 +158,41 @@ test('the clock notifies subscribers only when the time changes', async () => {
   clock.set(0);
   assert.deepEqual(seen, [1.5, 2.5], 'an unsubscribed listener hears nothing');
   assert.equal(clock.get(), 0);
+});
+
+test('a paused event landing is 0.5s past the event when there is room', async () => {
+  assert.equal(landBetween(3, 6), 3.5);
+  assert.equal(landBetween(3), 3.5);
+  assert.ok(landBetween(3, 3.2) > 3 && landBetween(3, 3.2) < 3.2, 'a tight gap lands strictly inside it');
+});
+
+const key = (code, mods = {}) => ({
+  code,
+  repeat: false,
+  shiftKey: false,
+  altKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  ...mods,
+});
+
+test('Space toggles play once, and arrows step a second, a tenth, or an event', async () => {
+  assert.deepEqual(transportAction(key('Space')), { type: 'toggle' });
+  // A held Space is still the transport's key, but never a second toggle.
+  assert.deepEqual(transportAction(key('Space', { repeat: true })), { type: 'hold' });
+  assert.deepEqual(transportAction(key('ArrowLeft')), { type: 'step', unit: 'second', dir: -1 });
+  assert.deepEqual(transportAction(key('ArrowRight', { shiftKey: true })), { type: 'step', unit: 'tenth', dir: 1 });
+  assert.deepEqual(transportAction(key('ArrowLeft', { altKey: true })), { type: 'step', unit: 'event', dir: -1 });
+});
+
+test('⌘/Ctrl+arrows, Shift+Alt+arrows, and every other key stay with the browser', async () => {
+  for (const code of ['ArrowLeft', 'ArrowRight']) {
+    assert.equal(transportAction(key(code, { metaKey: true })), null);
+    assert.equal(transportAction(key(code, { ctrlKey: true })), null);
+    assert.equal(transportAction(key(code, { ctrlKey: true, shiftKey: true })), null);
+    assert.equal(transportAction(key(code, { shiftKey: true, altKey: true })), null);
+  }
+  for (const code of ['ArrowUp', 'ArrowDown', 'Enter', 'KeyK', 'Home', 'End', 'Escape']) {
+    assert.equal(transportAction(key(code)), null);
+  }
 });

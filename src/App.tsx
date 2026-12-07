@@ -3,7 +3,7 @@
 // frame, and App re-renders only when state or the reached event changes.
 
 import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { BoardColumn, type TransportKey } from './components/BoardColumn';
+import { BoardColumn } from './components/BoardColumn';
 import { BOARD_EXPORT_SIZE } from './lib/boardExport';
 import type { BoardOrientation } from './lib/boardOrientation';
 import * as Chess from './lib/chess';
@@ -17,6 +17,7 @@ import { SidePanel, type PanelTab, type ScriptView } from './components/SidePane
 import { useBoardExport, type BoardExportState } from './components/useBoardExport';
 import { useNarration } from './components/useNarration';
 import {
+  nextUndoStack,
   planLineInsert,
   planMoveGesture,
   removeLines,
@@ -26,7 +27,14 @@ import {
 import { fmtTime, lastEventIndexAt, parseScript } from './lib/timeline';
 import { useLatest } from './components/useLatest';
 import { buildWorld, setupFromFen, worldFrameAt } from './lib/world';
-import { landBetween, playbackDuration, stepEventIndex, stepTenth } from './lib/playback';
+import {
+  landBetween,
+  playbackDuration,
+  stepEventIndex,
+  stepTenth,
+  transportAction,
+  type TransportKey,
+} from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
 
 const EXPORT_LABELS: Record<BoardExportState['status'], string> = {
@@ -52,7 +60,7 @@ const DRAFT_KEYS = {
   moveSound: 'gambit:draft:move-sound',
 } as const;
 
-// The footer's shortcut reference: the transport keymap (handleTransportKey)
+// The footer's shortcut reference: the transport keymap (`transportAction`)
 // plus the keys other surfaces own.
 const FOOTER_KEYS = [
   'Space play/pause',
@@ -71,7 +79,6 @@ const PRESENT_IDLE_MS = 2000;
 const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
 const MAX_TEXT_IMPORT_BYTES = 1_000_000;
-const UNDO_LIMIT = 100;
 
 // Where the window transport keys stay out. Text entries keep every key (the
 // scrub range mirrors the keymap itself), and an open menu keeps Space for
@@ -210,21 +217,16 @@ export default function App() {
   const latestScriptReadRef = useRef(0);
   const latestSubtitleReadRef = useRef(0);
 
-  // The one way the script text is replaced. Text, file name, undo stack and
-  // edit error move together; the import error does not, since it names a
-  // file that never loaded. `push` keeps the replaced text (unless unchanged),
-  // `pop` is Undo itself, and anything else clears the stack.
+  // The one way the script text is replaced. Text, file name, undo stack
+  // (`nextUndoStack`) and edit error move together; the import error does not,
+  // since it names a file that never loaded.
   const applyScript = useCallback(
     (text: string, opts?: { fileName?: string | null; undo?: 'push' | 'pop' }) => {
       latestScriptReadRef.current++;
       const prior = scriptTextRef.current;
       setScriptText(text);
       setScriptFileName(opts?.fileName ?? null);
-      setUndoStack((s) => {
-        if (opts?.undo === 'pop') return s.slice(0, -1);
-        if (opts?.undo !== 'push') return [];
-        return text === prior ? s : [...s, prior].slice(-UNDO_LIMIT);
-      });
+      setUndoStack((s) => nextUndoStack(s, prior, text, opts?.undo));
       setScriptEditError(null);
     },
     [setScriptText, scriptTextRef],
@@ -466,23 +468,21 @@ export default function App() {
     };
   }, [present, playing]);
 
-  // The one transport keymap, shared by the window listener and the scrub
-  // input (and documented in the footer). Callers own preventDefault. ←/→ step
-  // 1s, Shift 0.1s, Alt to the previous / next event (stepEventIndex, landed
-  // by seekEvent); ⌘/Ctrl arrows and Shift+Alt stay with the browser.
+  // Carries out the transport keymap (`transportAction`, documented in the
+  // footer) for the window listener and the scrub input; true when the key
+  // was the transport's. Callers own preventDefault. An event step lands
+  // through seekEvent.
   const handleTransportKey = useCallback(
     (e: TransportKey): boolean => {
-      if (e.code === 'Space') {
-        if (!e.repeat) pauseToggle();
-        return true;
-      }
-      if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return false;
-      if (e.metaKey || e.ctrlKey || (e.shiftKey && e.altKey)) return false;
-      const dir = e.code === 'ArrowLeft' ? -1 : 1;
-      if (e.altKey) {
+      const action = transportAction(e);
+      if (!action) return false;
+      if (action.type === 'toggle') pauseToggle();
+      if (action.type !== 'step') return true;
+      const { unit, dir } = action;
+      if (unit === 'event') {
         const i = stepEventIndex(events, clock.get(), dir);
         if (i >= 0) seekEvent(events[i].t);
-      } else if (e.shiftKey) {
+      } else if (unit === 'tenth') {
         clock.set((t) => stepTenth(t, dir, duration));
       } else {
         clock.set((t) => Math.min(duration, Math.max(0, t + dir)));

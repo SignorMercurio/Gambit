@@ -152,3 +152,34 @@ export function nearestPin(centers: readonly number[], x: number): number {
   }
   return best;
 }
+
+// What the transport keymap reads from a key event; the window's native event
+// and the scrub range's React event both satisfy it.
+export type TransportKey = {
+  code: string;
+  repeat: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  ctrlKey: boolean;
+};
+
+export type TransportAction =
+  | { type: 'toggle' }
+  | { type: 'hold' }
+  | { type: 'step'; unit: 'second' | 'tenth' | 'event'; dir: -1 | 1 };
+
+// The one transport keymap, shared by the window and the scrub range. Space
+// toggles play, and a held Space is claimed without toggling again. ←/→ step
+// a second, Shift a tenth, Alt an event. ⌘/Ctrl+arrows and Shift+Alt+arrows
+// stay with the browser, like every other key: null.
+export function transportAction(e: TransportKey): TransportAction | null {
+  if (e.code === 'Space') return { type: e.repeat ? 'hold' : 'toggle' };
+  if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return null;
+  if (e.metaKey || e.ctrlKey || (e.shiftKey && e.altKey)) return null;
+  return {
+    type: 'step',
+    unit: e.altKey ? 'event' : e.shiftKey ? 'tenth' : 'second',
+    dir: e.code === 'ArrowLeft' ? -1 : 1,
+  };
+}

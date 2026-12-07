@@ -6,6 +6,7 @@ import { load, worldWithEvents, worldFrom } from './support.mjs';
 
 const { parseScript, parseScriptLine, formatScriptTime } = await load('/src/lib/timeline.ts');
 const {
+  nextUndoStack,
   planLineInsert,
   planMoveGesture,
   removeLines,
@@ -192,4 +193,35 @@ test('planners never emit a timestamp the parser rejects', async () => {
     MAX_SCRIPT_TIMESTAMP_SECONDS,
     'defensive timestamp formatting stays inside the authored ceiling',
   );
+});
+
+test('removeLines leaves comments in place', async () => {
+  assert.equal(removeLines('# c\n[1] e4\n# d\n[2] e5', [2]), '# c\n# d\n[2] e5');
+});
+
+test('a free-form retime that breaks structure surfaces as a visible error', async () => {
+  const { text } = setLineTime('[1] e4\n[2] br\n[3] e5\n[4] ml', 4, 1.5);
+  assert.ok(worldFrom(text).scriptErrors.some((e) => e.error === 'ml without matching br'));
+});
+
+test('an edit pushes the text it replaced, Undo pops, and typing clears the stack', async () => {
+  const pushed = nextUndoStack(['a'], 'b', 'c', 'push');
+  assert.deepEqual(pushed, ['a', 'b']);
+  // Undo restores the top and never pushes what it replaced: there is no redo.
+  assert.deepEqual(nextUndoStack(pushed, 'c', 'b', 'pop'), ['a']);
+  // Typing in the Text view: the textarea keeps its own native undo.
+  assert.deepEqual(nextUndoStack(pushed, 'c', 'cd'), []);
+});
+
+test('an edit that changes nothing leaves the undo stack alone', async () => {
+  const stack = ['a'];
+  assert.equal(nextUndoStack(stack, 'b', 'b', 'push'), stack);
+});
+
+test('the undo stack keeps the newest hundred texts', async () => {
+  let stack = [];
+  for (let i = 0; i <= 105; i++) stack = nextUndoStack(stack, `v${i}`, `v${i + 1}`, 'push');
+  assert.equal(stack.length, 100);
+  assert.equal(stack.at(-1), 'v105');
+  assert.equal(stack[0], 'v6');
 });

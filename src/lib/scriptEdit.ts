@@ -313,3 +313,18 @@ export function planMoveGesture(
   const { text } = insertScriptLineInto(lines, placed.mlT, 'ml');
   return { kind: 'edit', text, t: placed.mvT, nextT: placed.mlT };
 }
+
+// The undo stack's one step. `push` keeps the replaced text unless nothing
+// changed, `pop` is Undo itself and never pushes, and any other replacement
+// (typing) clears the stack: the textarea keeps its native undo. No redo.
+const UNDO_LIMIT = 100;
+export function nextUndoStack(
+  stack: string[],
+  prior: string,
+  next: string,
+  mode?: 'push' | 'pop',
+): string[] {
+  if (mode === 'pop') return stack.slice(0, -1);
+  if (mode !== 'push') return [];
+  return next === prior ? stack : [...stack, prior].slice(-UNDO_LIMIT);
+}

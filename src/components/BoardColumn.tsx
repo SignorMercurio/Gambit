@@ -14,6 +14,7 @@ import { moveSoundKey, useMoveSound } from '../lib/moveSound';
 import {
   TIMELINE_ZOOMS,
   type TimelineZoom,
+  type TransportKey,
   nearestPin,
   playheadScroll,
   timelineTicks,
@@ -88,17 +89,6 @@ function aimedPin(pin: HTMLElement, clientX: number): HTMLElement {
   });
   return lane[nearestPin(centers, clientX)] ?? pin;
 }
-
-// What the transport keymap reads from a key event; the window's native event
-// and the scrub range's React event both satisfy it.
-export type TransportKey = {
-  code: string;
-  repeat: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-  ctrlKey: boolean;
-};
 
 const PLAY_LABELS: Record<PlayState, string> = {
   play: 'Play',
