@@ -1,7 +1,3 @@
-// The repository's prose stays true: every link resolves, the README follows
-// the command catalogue and package.json, and third-party assets travel with
-// their licenses and credits.
-
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -13,8 +9,6 @@ import { load } from './support.mjs';
 
 const repo = new URL('..', import.meta.url).pathname;
 const read = (path) => readFile(join(repo, path), 'utf8');
-// Tracked or not yet tracked, as long as the file is on disk: a deletion that
-// is not staged yet leaves the path in the index.
 const markdown = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.md'], { cwd: repo, encoding: 'utf8' })
   .split('\n')
   .filter((path) => path && existsSync(join(repo, path)));
@@ -34,7 +28,6 @@ test('third-party assets travel with their licenses and credits', async () => {
   assert.ok(existsSync(join(repo, 'public/licenses/LICENSE-fonts.txt')));
   assert.ok(existsSync(join(repo, 'public/licenses/LICENSE-chess.js.txt')));
   assert.match(await read('README.md'), /Staunty[^]{0,40}sadsnake1/, 'README credits the Staunty pieces');
-  // The footer credit, read as JSX text from the AST, never TypeScript as text.
   const app = ts.createSourceFile('App.tsx', await read('src/App.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const jsxText = [];
   const visit = (node) => {

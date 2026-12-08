@@ -1,16 +1,3 @@
-// The editor's side panel: Script and Setup pages over one tabpanel shell,
-// with the errors band under whichever page is open.
-//
-// Clock-free: a controlled textarea compares its whole value on every render,
-// so the panel takes the reached event index rather than the time and is
-// memoized as a whole. Only the insert menu's label follows the clock, by
-// subscribing to it itself. Callback props must be stable, or the memo does
-// nothing.
-//
-// A line-addressed error row (`L36`, `S12`) jumps to its source: it opens the
-// page and view that hold the textarea, then selects that line once the
-// textarea has mounted.
-
 import { memo, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { downloadBlob } from '../lib/boardExport';
 import type { BoardOrientation } from '../lib/boardOrientation';
@@ -25,7 +12,6 @@ import type { StructureSnapshot } from '../lib/world';
 export type PanelTab = 'script' | 'setup';
 export type ScriptView = 'moves' | 'text';
 
-// Literal ids rather than `useId`: one panel per document, no server render.
 const editorLabelId = 'script-editor-label';
 const subtitleLabelId = 'subtitle-label';
 const newScriptHintId = 'new-script-hint';
@@ -41,16 +27,12 @@ const fenErrorId = 'fen-error';
 const scriptTextId = 'script-text';
 const subtitleTextId = 'subtitle-text';
 
-// Error rows shown before the rest collapse behind a count.
 const ERRORS_COLLAPSED_ROWS = 3;
 
-// Import accepts `.gambit` and `.txt`; a script never imported exports as this.
 const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
 
-// A 1-based line in the script or subtitle textarea.
 type LineJump = { field: 'script' | 'subtitle'; line: number };
 
-// What decides where a textarea's text wraps and how tall each line is.
 const MIRRORED_STYLES = [
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
   'font-family', 'font-size', 'font-weight', 'font-style', 'line-height',
@@ -58,10 +40,6 @@ const MIRRORED_STYLES = [
   'white-space', 'overflow-wrap', 'word-break',
 ];
 
-// Focus `el`, select its 1-based `line` (clamped), and centre that line in the
-// box. Lines soft-wrap, so the line's offset is measured on an off-screen
-// mirror with the textarea's own width and type rather than estimated from
-// the line count.
 function revealLine(el: HTMLTextAreaElement, line: number): void {
   const lines = el.value.split('\n');
   const n = Math.min(Math.max(line, 1), lines.length);
@@ -72,7 +50,6 @@ function revealLine(el: HTMLTextAreaElement, line: number): void {
 
   const computed = getComputedStyle(el);
   const mirror = document.createElement('div');
-  // `clientWidth` excludes the scrollbar, so the mirror wraps where the text does.
   mirror.style.cssText =
     `position:absolute;left:-99999px;top:0;visibility:hidden;box-sizing:border-box;border:0;width:${el.clientWidth}px`;
   for (const prop of MIRRORED_STYLES) {
@@ -83,21 +60,17 @@ function revealLine(el: HTMLTextAreaElement, line: number): void {
   marker.textContent = '​';
   mirror.append(marker);
   document.body.append(mirror);
-  // Both measure from the padding edge, so this is the line's scroll offset.
   const centre = marker.offsetTop + marker.offsetHeight / 2;
   mirror.remove();
   el.scrollTop = centre - el.clientHeight / 2;
 }
 
-// Resets the input so re-picking the same file fires change again.
 function takeSelectedFile(e: ChangeEvent<HTMLInputElement>): File | null {
   const file = e.currentTarget.files?.[0];
   e.currentTarget.value = '';
   return file ?? null;
 }
 
-// A labelled button driving a hidden file input. `id` is only for an
-// importer named by a `<label htmlFor>` (narration).
 function ImportButton({
   id,
   accept,
@@ -144,11 +117,9 @@ type SidePanelProps = {
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
 
-  // Insert menu
   onInsert: (body: string) => void;
   clock: Clock;
 
-  // Script page
   scriptView: ScriptView;
   onScriptView: (view: ScriptView) => void;
   scriptText: string;
@@ -166,7 +137,6 @@ type SidePanelProps = {
   onRetime: (line: number, t: number) => number | null;
   onDelete: (lines: number[]) => void;
 
-  // Setup page
   onNewScript: () => void;
   fenText: string;
   onFenText: (text: string) => void;
@@ -180,8 +150,6 @@ type SidePanelProps = {
   onImportNarration: (file: File) => void;
   onClearNarration: () => void;
 
-  // Errors band, in display order: setup and operation errors, then script
-  // lines (already line-sorted by buildWorld), then subtitle lines.
   fenError: string | null;
   narrationError: string | null;
   boardExportError: string | null;
@@ -195,8 +163,6 @@ type SidePanelProps = {
 };
 
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
-  // The target textarea mounts only after the page/view switch renders, so
-  // the jump waits here and the effect re-runs until it can land.
   const [jump, setJump] = useState<LineJump | null>(null);
   const jumpTo = (target: LineJump) => {
     if (target.field === 'script') {
@@ -205,7 +171,6 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
     } else {
       p.onTab('setup');
     }
-    // A fresh object, so clicking the same row again re-runs the effect.
     setJump({ ...target });
   };
   useLayoutEffect(() => {
@@ -222,7 +187,6 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
     e.stopPropagation();
     const next = p.tab === 'script' ? 'setup' : 'script';
     p.onTab(next);
-    // Both tab buttons stay mounted, so focus follows selection synchronously.
     e.currentTarget
       .querySelector<HTMLElement>(`#${next === 'script' ? scriptTabId : setupTabId}`)
       ?.focus();
@@ -262,7 +226,6 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
           Setup
         </button>
       </div>
-      {/* One tabpanel for both pages, so the errors band shows on either. */}
       <div
         className="editor"
         role="tabpanel"
@@ -272,7 +235,6 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         {p.tab === 'script' ? (
           <>
             <ScriptPage {...p} />
-            {/* Insertion reuses the board gesture's commit path. */}
             {p.scriptView === 'moves' && <InsertMenu onInsert={p.onInsert} clock={p.clock} />}
           </>
         ) : (
@@ -289,7 +251,6 @@ function ScriptPage(p: SidePanelProps) {
     <>
       <div className="panel-header">
         <div className="panel-title-row">
-          {/* Names the editor via aria-labelledby. */}
           <h2 className="sr-only" id={editorLabelId}>Script</h2>
           <div className="subtitle-actions">
             <div className="view-toggle" role="group" aria-label="Script view mode">
@@ -343,7 +304,6 @@ function ScriptPage(p: SidePanelProps) {
             </button>
           </div>
         </div>
-        {/* One hint per view: syntax belongs to Text, gestures to Moves. */}
         {p.scriptView === 'text' ? (
           SYNTAX_HINT
         ) : (
@@ -417,7 +377,6 @@ function SetupPage(p: SidePanelProps) {
           </button>
         </div>
       </div>
-      {/* New replaces the script through the undoable path, like an import. */}
       <div className="orientation-field">
         <div>
           <span className="orientation-label">Script</span>
@@ -465,7 +424,6 @@ function SetupPage(p: SidePanelProps) {
             {narration && (
               <>
                 <span className="subtitle-file">{narration.name}</span>
-                {/* Outside the truncating span so the duration never ellipsizes. */}
                 <span className="narration-duration">
                   {fmtTime(narration.duration, 'always')}
                 </span>
@@ -496,9 +454,6 @@ function SetupPage(p: SidePanelProps) {
   );
 }
 
-// Rows key by index, not `tag`: one SRT line can raise two errors. A
-// line-addressed row's tag is a button that jumps to that line; the rest
-// stay plain text.
 function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) {
   const rows: { tag: string; text: string; id?: string; jump?: LineJump }[] = [];
   if (p.fenError) rows.push({ tag: 'FEN', text: p.fenError, id: fenErrorId });
@@ -521,7 +476,6 @@ function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) 
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
   return (
-    // role="status", not alert: errors update as the user types.
     <div className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`} role="status">
       {(collapsed ? rows.slice(0, ERRORS_COLLAPSED_ROWS) : rows).map((row, i) => (
         <div key={i} className="err-row">

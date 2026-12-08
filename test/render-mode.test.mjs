@@ -1,5 +1,3 @@
-// Offline render: the handle the frame grabber drives.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, worldWithEvents } from './support.mjs';
@@ -8,7 +6,6 @@ const { createClock } = await load('/src/lib/clock.ts');
 const { installRenderHandle } = await load('/src/lib/renderMode.ts');
 
 test('seek reports a landing by the live click rule', async (t) => {
-  // The handle lives on `window` and waits on animation frames.
   globalThis.window = globalThis;
   globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
   t.after(() => {

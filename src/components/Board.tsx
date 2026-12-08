@@ -1,9 +1,3 @@
-// Board rendering, highlights, arrows, badges and the editing gesture layer.
-// `HlRing`, `BadgeDisc` and `LastMoveRect` return elements, not props bags, so
-// a call site cannot restate a mark's geometry and the live overlay and the
-// gesture preview draw the same mark. Legal targets come from `chess.ts`; a
-// refused move-start goes up through `onMoveRejected`, worded elsewhere.
-
 import {
   useEffect,
   useMemo,
@@ -57,16 +51,12 @@ import {
 } from '../lib/world';
 
 const SQ = 100;
-// The board's own coordinate box; exported so the badge-clamp test
-// (test/board.test.mjs) checks against this box, not a second `800`.
 export const BOARD_SIZE = SQ * 8;
 const HIGHLIGHT_FADE_IN = 0.16;
 const OVERLAY_FADE_OUT = 0.32;
 const ARROW_DRAW_DURATION = 0.34;
 const BADGE_DELAY = 0.08;
 const BADGE_IN_DURATION = 0.18;
-// A restored piece grows from the capture fade-out's 0.82 end scale, so it
-// returns along the visual path it left by.
 const RESTORE_FADE_IN = 0.3;
 
 type BoardProps = {
@@ -78,20 +68,14 @@ type BoardProps = {
   captureFlash: CaptureFlash | null;
   check: BoardCheck | null;
   mind: MindWorld | null;
-  // Time of the `reveal` that ended the last mind phase — the full board
-  // fades in from the ghost floor instead of popping (-Infinity: no fade).
   revealedAt: number;
   time: number;
   orientation: BoardOrientation;
-  // Gestures never draw directly; they report intents that App records as
-  // script lines. Mouse-only: right-button gestures need a mouse.
   interactive: boolean;
-  // The same snapshot value the board draws from, never a copy of it.
   chessState: GameState;
   onMoveGesture: (from: string, to: string) => void;
   onArrowGesture: (from: string, to: string) => void;
   onHighlightGesture: (sq: string) => void;
-  // A left-press on a square that can't start a move; App owns the wording.
   onMoveRejected: (from: string) => void;
 };
 
@@ -105,10 +89,6 @@ const BOARD_ARROW = {
 
 type Seg = { x1: number; y1: number; ux: number; uy: number; len: number };
 
-// Where the offset edges along consecutive segments `a` and `b` meet, shifted
-// by `side * shaftHalf` (side: +1 = walker's left, -1 = right). Valid only for
-// perpendicular legs (the knight L from `arrowPoints`); any other elbow needs
-// a general line intersection.
 function elbowJoin(a: Seg, b: Seg, side: number, shaftHalf: number): [number, number] {
   return [b.x1 + side * shaftHalf * (a.uy + b.uy), b.y1 - side * shaftHalf * (a.ux + b.ux)];
 }
@@ -116,8 +96,6 @@ function elbowJoin(a: Seg, b: Seg, side: number, shaftHalf: number): [number, nu
 const polyline = (pts: ReadonlyArray<readonly [number, number]>) =>
   'M' + pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' L');
 
-// The arrow outline as one polygon: tail → left elbows → head flare → right
-// elbows → tail. `pts[0]` is the tail, `pts[last]` the tip.
 function buildArrowPath(pts: Array<readonly [number, number]>): string {
   const { shaftHalf, headHalf, headLen } = BOARD_ARROW;
   const segs: Seg[] = [];
@@ -185,9 +163,6 @@ function pieceVisual(p: PiecePos, time: number) {
     }
   }
 
-  // restoredAt survives later captures (movePosition spreads the old piece),
-  // so the capture guard keeps the capture fade authoritative over a stale
-  // restore fade when both fall in the same window.
   if (!p.captured && p.restoredAt != null) {
     const age = time - p.restoredAt;
     if (age >= 0 && age < RESTORE_FADE_IN) {
@@ -272,18 +247,11 @@ function arrowPoints(
   ];
 }
 
-// The board's light/dark convention (a1 dark) in one place.
 const isLightSquare = (f: number, r: number) => (f + r) % 2 === 1;
-// Last-move amber needs a higher alpha on blue squares; see tokens.ts.
 const lastMoveFill = (f: number, r: number) =>
   isLightSquare(f, r) ? tokens.boardLastMoveOnLight : tokens.boardLastMoveOnDark;
-// Ink that stays readable on either square color — the coordinate-label
-// pairing, which the gesture marks share.
 const coordInk = (isLight: boolean) => (isLight ? tokens.coordOnLight : tokens.coordOnDark);
 
-// The two squares a last move paints, origin first. An annotated move repaints
-// only where it landed; the origin keeps the amber so the move still reads
-// directionally.
 type PaintedSquare = { f: number; r: number; fill: string; alpha: number };
 
 export function lastMoveSquares(move: LastMove): [PaintedSquare, PaintedSquare] {
@@ -303,8 +271,6 @@ export function lastMoveSquares(move: LastMove): [PaintedSquare, PaintedSquare] 
   ];
 }
 
-// The last move is a flood, never a stroke. Returns the element (not props) so
-// a call site cannot add one, and test/board.test.mjs asserts that by calling it.
 export function LastMoveRect({
   view,
   fill,
@@ -317,36 +283,20 @@ export function LastMoveRect({
   return squareRect(view, fill, opacity);
 }
 
-// One whole square, filled: the last-move flood and the check glow.
 const squareRect = (view: BoardViewPosition, fill: string, opacity: number) => (
   <rect x={view.x * SQ} y={view.y * SQ} width={SQ} height={SQ} fill={fill} opacity={opacity} />
 );
 
-// The move-quality badge radius, in board units (SQ = 100); exported so the
-// clamp test checks against this radius.
 export const BADGE_R = 23;
-// The disc's center sits on the square's top-right corner, so it does not
-// cover the piece and reads as applied to the move. `badgeCenter` clamps it
-// this far inside the board, since the viewBox and the PNG both clip there.
 export const BADGE_EDGE_MARGIN = 4;
 
-// The glyphs are `<text>` in the chrome face; the PNG rasterizes them in that
-// face only because the board fonts are self-hosted and preloaded. 700, not
-// 900: at ~40px, 900 closes `?`'s aperture and fuses doubled marks.
 const GLYPH_WEIGHT = 700;
-// Size and tracking per mark, in board units, measured in Schibsted 700. The
-// doubled marks need opposite fixes: `!!` needs positive tracking or its stems
-// fuse at 1080p; `??` is too wide for the disc at single size, and any negative
-// tracking makes its hooks touch.
 const BADGE_GLYPHS: Record<MoveAnnotation, { size: number; tracking: number }> = {
   brilliant: { size: 40, tracking: 2.5 },
   great: { size: 42, tracking: 0 },
   mistake: { size: 42, tracking: 0 },
   blunder: { size: 33, tracking: 0.5 },
 };
-// Cap height as a share of the em in Schibsted Grotesk. The baseline sits half
-// a cap below the disc's center to center the ink; `dominant-baseline="central"`
-// centers the em box instead and puts the marks low.
 const GLYPH_CAP_HEIGHT = 0.716;
 
 export function badgeCenter(view: BoardViewPosition): [number, number] {
@@ -355,8 +305,6 @@ export function badgeCenter(view: BoardViewPosition): [number, number] {
   return [Math.min((view.x + 1) * SQ, limit), Math.max(view.y * SQ, floor)];
 }
 
-// The disc has no rim. Returns the element (not props) so a call site cannot
-// add a stroke, and test/board.test.mjs asserts that by calling it.
 export function BadgeDisc({
   annotation,
   cx,
@@ -369,17 +317,9 @@ export function BadgeDisc({
   return <circle cx={cx} cy={cy} r={BADGE_R} fill={annotationColors[annotation]} />;
 }
 
-// The `hl` ring, in board units (SQ = 100). A circle, not a rounded square: a
-// rounded rect echoes the grid and reads as UI selection. A 6-unit stroke
-// still resolves at 480p.
 const HL_RING = 6;
 const HL_RADIUS = 43;
 
-// The live overlay and the gesture preview both draw the ring through this, so
-// the preview cannot promise a mark the script will not produce. Returns the
-// element (not props) so a call site cannot override the radius or stroke.
-// `scale` pivots on the ring's own center. The stroke is opaque, so one color
-// serves both square colors.
 export function HlRing({
   view,
   opacity = 1,
@@ -440,9 +380,6 @@ function coordLabels(orientation: BoardOrientation) {
   ];
 }
 
-// The board's one <defs>, hoisted so per-frame renders reuse one element. SVG
-// ids are document-global, so the other planes resolve `url(#…)` against these
-// in the always-mounted base plane; keep one copy per id.
 const BOARD_DEFS = (
   <defs>
     <radialGradient id="board-check-glow">
@@ -453,17 +390,12 @@ const BOARD_DEFS = (
     <filter id="arrow-shadow" x="-10%" y="-10%" width="120%" height="120%">
       <feDropShadow dx="0" dy="1.5" stdDeviation="2" floodColor="#0f1525" floodOpacity="0.32" />
     </filter>
-    {/* The badge's only edge: `great` blue is ~1:1 against the dark square,
-       so the shadow carries the disc there. 0.7 is the deepest that does not
-       read as grime on the cream squares. */}
     <filter id="annotation-badge-shadow" x="-45%" y="-45%" width="190%" height="190%">
       <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#0f1525" floodOpacity="0.7" />
     </filter>
   </defs>
 );
 
-// Hoisted fragments, so a steady frame bails out on element identity instead
-// of diffing 64 rects.
 const squareRects = (light: string, dark: string) => (
   <>
     {SQUARES.map(({ f, r, isLight }) => (
@@ -479,16 +411,9 @@ const squareRects = (light: string, dark: string) => (
   </>
 );
 const SQUARE_RECTS = squareRects(tokens.squareLight, tokens.squareDark);
-// The void: a layer faded in over the lit squares by `mindSink`, not a fill
-// swap, so the sink follows the playback clock and overlays stay on top.
 const VOID_RECTS = squareRects(tokens.mindVoidLight, tokens.mindVoidDark);
-// The fully-sunk steady state, hoisted for the same identity bail-out.
 const VOID_G = <g>{VOID_RECTS}</g>;
 
-// Coordinates paint above the pieces but below the arrows (first in the arrows'
-// plane). Two hoisted label sets, board ink and the bright mind's-eye ink that
-// fades in with the void, so steady frames bail out on identity. `ink` null
-// means the per-square board pair.
 const coordTexts = (ink: string | null, orientation: BoardOrientation) => (
   <>
     {coordLabels(orientation).map((c, i) => (
@@ -514,26 +439,13 @@ const coordSet = (orientation: BoardOrientation) => {
 };
 const COORDS = { white: coordSet('white'), black: coordSet('black') };
 
-// The board's stack, bottom to top: squares, void, last-move flood, `hl`
-// rings and check glow share the base SVG (its `<defs>` live there once, since
-// ids are document-global); then pieces; coordinates, arrows and the
-// editor-only gesture preview; capture flash; move-quality badge. A new layer
-// declares its plane here instead of landing wherever the DOM puts it. The
-// squares plane is the base and takes no entry. Per-piece 1/4/5 z-indexes live
-// inside the pieces layer's stacking context and are not sourced from here.
-// The board is not its own stacking context, so these meet the page's
-// z-indexes.
 const BOARD_LAYER_Z = {
   pieces: 1,
-  // Arrows and the gesture preview share a plane so a preview reads exactly
-  // like the mark it would record.
   overlay: 3,
   captureFlash: 4,
   badge: 5,
 } as const;
 
-// One prebuilt style object per plane: Board re-renders every animation frame,
-// and a style built per call would hand every layer a new prop each frame.
 const BOARD_LAYER_BASE_STYLE: CSSProperties = {
   position: 'absolute',
   inset: 0,
@@ -545,7 +457,6 @@ const BOARD_LAYER_STYLE: Record<number, CSSProperties> = Object.fromEntries(
   Object.values(BOARD_LAYER_Z).map((z) => [z, { ...BOARD_LAYER_BASE_STYLE, zIndex: z }]),
 );
 
-// A full-size SVG plane: its own z (or none, for the base) and an optional class.
 function BoardLayer({
   z,
   className,
@@ -567,13 +478,10 @@ function BoardLayer({
   );
 }
 
-// Best-effort: browsers throw if the pointer went inactive before capture, and
-// the gesture still works uncaptured.
 function capturePointer(e: React.PointerEvent) {
   try {
     e.currentTarget.setPointerCapture(e.pointerId);
   } catch {
-    // Uncaptured tracking is the fallback.
   }
 }
 
@@ -600,9 +508,6 @@ function insetSquareMarker(sq: string, key: string, orientation: BoardOrientatio
   );
 }
 
-// Live preview of the gesture in progress: a move marks the origin and legal
-// destinations; an annotate previews, at reduced opacity, the exact mark a
-// release would record. Exported for test/board-export.test.mjs.
 export function GestureOverlay({
   gesture,
   positions,
@@ -612,8 +517,6 @@ export function GestureOverlay({
   positions: Positions;
   orientation: BoardOrientation;
 }) {
-  // Memoized on positions: a scripted move during playback must restyle the
-  // dots, but a drag frame must not rebuild the set.
   const occupied = useMemo(
     () =>
       new Set(
@@ -624,9 +527,6 @@ export function GestureOverlay({
     [positions],
   );
 
-  // Both gesture kinds render inside one wrapper carrying `BOARD_GESTURE_CLASS`,
-  // which `snapshotBoard` removes so the preview never reaches a PNG
-  // (test/board-export.test.mjs).
   const body =
     gesture.kind === 'annotate' ? (
       gesture.over == null ? null : gesture.over !== gesture.from ? (
@@ -683,10 +583,7 @@ export function Board({
   onMoveRejected,
 }: BoardProps) {
   const [gesture, setGesture] = useState<BoardGesture | null>(null);
-  // Whether the square under the pointer can start a move (the `grab` cursor).
   const [hoverGrab, setHoverGrab] = useState(false);
-  // The square `hoverGrab` was computed for, so mousemove sets state only when
-  // the square changes.
   const hoverSqRef = useRef<string | null>(null);
   const positionEntries = useMemo(() => Object.entries(positions), [positions]);
   const arrowShapes = useMemo(
@@ -703,8 +600,6 @@ export function Board({
     [arrows, orientation],
   );
 
-  // Interactive mode can turn off mid-drag (e.g. a keyboard tab switch); cancel
-  // the gesture so it cannot commit into a surface that is no longer editing.
   useEffect(() => {
     if (interactive || !gesture) return;
     const board = boardRef.current;
@@ -714,8 +609,6 @@ export function Board({
     setGesture(null);
   }, [interactive, gesture]);
 
-  // A new position invalidates the cached hover answer even on the same square;
-  // `chessState` identity changes with the position.
   useEffect(() => {
     hoverSqRef.current = null;
     setHoverGrab(false);
@@ -734,15 +627,11 @@ export function Board({
     if (!interactive || e.pointerType !== 'mouse') return;
     const downBit = buttonBit(e.button);
     if (gesture) {
-      // A second button while the drag's button is held is a chord: ignore it.
-      // Otherwise the release was missed (no capture): drop the stale gesture
-      // and let this press start over.
       if (downBit !== gesture.buttonBit && (e.buttons & gesture.buttonBit) !== 0) return;
       setGesture(null);
     }
     const sq = squareAtPointer(e);
     if (!sq) return;
-    // Ctrl+left covers macOS's right-click convention.
     const annotate = e.button === 2 || (e.button === 0 && e.ctrlKey);
     if (!annotate && e.button !== 0) return;
     const owner = { pointerId: e.pointerId, buttonBit: downBit };
@@ -773,13 +662,11 @@ export function Board({
   const onGesturePointerMove = (e: React.PointerEvent) => {
     updateHoverCursor(e);
     if (!gesture || e.pointerId !== gesture.pointerId) return;
-    // Covers the window before the mode-change effect above has run.
     if (!interactive) {
       setGesture(null);
       return;
     }
     if ((e.buttons & gesture.buttonBit) === 0) {
-      // Released off-board without capture: cancel, never commit.
       setGesture(null);
       return;
     }
@@ -789,12 +676,10 @@ export function Board({
 
   const onGesturePointerUp = (e: React.PointerEvent) => {
     if (!gesture || e.pointerId !== gesture.pointerId) return;
-    // Never commit once the board is no longer interactive.
     if (!interactive) {
       setGesture(null);
       return;
     }
-    // Releasing a chorded second button must not finish the drag.
     if (buttonBit(e.button) !== gesture.buttonBit) return;
     setGesture(null);
     const over = squareAtPointer(e);
@@ -809,8 +694,6 @@ export function Board({
   const checkOpacity = check ? timedProgress(time - check.t, 0.12) : 0;
   const checkView = check ? squareViewPosition(check.sq, orientation) : null;
 
-  // Lit highlights, resolved once: the rings and mind-mode rehearsal both read
-  // this list, so they agree on what is showing.
   const litHighlights: { h: BoardHighlight; age: number; opacity: number }[] = [];
   for (const h of highlights) {
     const age = time - h.t;
@@ -818,10 +701,6 @@ export function Board({
     if (opacity > 0) litHighlights.push({ h, age, opacity });
   }
 
-  // While dark, held squares and squares under a lit highlight or live check
-  // are rehearsed and resist fading. world.ts (`touch`) restamps a rehearsal as
-  // it ends so the piece fades rather than vanishes; an unpinned highlight
-  // keeps its own stamp. Arrows rehearse nothing by design.
   const mindFrame = mind
     ? {
         touches: mind.touches,
@@ -835,7 +714,6 @@ export function Board({
 
   const sink = mindSink(mind, revealedAt, time);
   const coords = COORDS[orientation];
-  // Outside mind mode every piece shares this one strength.
   const revealStrength = mindRevealStrength(revealedAt, time);
   const flash =
     captureFlash && time - captureFlash.t < BOARD_OVERLAY_LIFETIME.captureFlash
@@ -879,13 +757,10 @@ export function Board({
               : undefined,
         }}
       >
-        {/* squares */}
         <BoardLayer>
           {BOARD_DEFS}
-          {/* A fully sunk void is opaque, so the lit squares under it are skipped. */}
           {sink < 1 && SQUARE_RECTS}
 
-          {/* Every overlay below renders on top of the void. */}
           {sink >= 1 ? VOID_G : sink > 0 && <g opacity={sink}>{VOID_RECTS}</g>}
 
           {lastMove &&
@@ -909,14 +784,11 @@ export function Board({
             );
           })}
 
-          {/* Check glow: board state, not a timed overlay; it lasts as long as the check. */}
           {checkView &&
             checkOpacity > 0 &&
             squareRect(checkView, 'url(#board-check-glow)', checkOpacity)}
         </BoardLayer>
 
-        {/* HTML divs, not a `BoardLayer`, so transforms stay on the compositor.
-           Its zIndex makes a stacking context that contains per-piece 1/4/5. */}
         <div aria-hidden="true" style={BOARD_LAYER_STYLE[BOARD_LAYER_Z.pieces]}>
           {positionEntries.map(([id, p]) => {
             const strength = mindFrame
@@ -924,7 +796,6 @@ export function Board({
               : revealStrength;
             if (strength <= 0) return null;
             const visual = pieceVisual(p, time);
-            // Captured pieces stay in `positions` (a restore can fade them back).
             if (visual.opacity <= 0) return null;
             const view = boardViewPosition(visual.f, visual.r, orientation);
             const tx = view.x * 100;
@@ -952,10 +823,7 @@ export function Board({
           })}
         </div>
 
-        {/* coordinates, then arrows */}
         <BoardLayer z={BOARD_LAYER_Z.overlay}>
-          {/* An opaque base with one fading set over it, as the squares do;
-             cross-fading both would dip the labels mid-ramp. */}
           {sink < 1 && coords.lit}
           {sink >= 1 ? coords.mindG : sink > 0 && <g opacity={sink}>{coords.mind}</g>}
           <g filter="url(#arrow-shadow)">
@@ -967,7 +835,6 @@ export function Board({
               const draw = timedProgress(age, ARROW_DRAW_DURATION);
               return (
                 <g key={`arr-${a.from}-${a.to}-${a.t}-${i}`} opacity={opacity}>
-                  {/* A mask never renders in place, so it needs no <defs>. */}
                   <mask id={maskId} maskUnits="userSpaceOnUse">
                     <rect x="0" y="0" width={BOARD_SIZE} height={BOARD_SIZE} fill="black" />
                     <path
@@ -1018,7 +885,6 @@ export function Board({
           />
         )}
 
-        {/* Annotation badge, above the pieces so a moved piece never covers it. */}
         {lastMove?.annotation && (
           <BoardLayer z={BOARD_LAYER_Z.badge}>
             {(() => {
@@ -1038,8 +904,6 @@ export function Board({
                   transform={`translate(${cx} ${cy}) scale(${badgeScale}) translate(${-cx} ${-cy})`}
                 >
                   <BadgeDisc annotation={annotation} cx={cx} cy={cy} />
-                  {/* Tracking is added after every glyph, the last one included, so
-                     a middle-anchored run sits half a step off; x takes it back. */}
                   <text
                     x={cx + glyph.tracking / 2}
                     y={cy + (glyph.size * GLYPH_CAP_HEIGHT) / 2}

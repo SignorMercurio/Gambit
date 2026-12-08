@@ -1,16 +1,6 @@
-// The Moves view's structure, derived once from the event stream: numbered
-// mainline rows, variation flows, and the blocks between them, plus the short
-// inline label each non-move event shows beside its dot. Pure data — every
-// number below is an index into `events` — so `MoveList` only renders, and the
-// layout rules are testable without a DOM.
-
 import type { TimelineEvent } from './timeline';
 import type { StructureSnapshot } from './world';
 
-// What a mark shows inline: the event's argument in script terms (squares, an
-// arrow, the question), or its command word when it has none. It is a glance
-// label, so it stays terse; `eventBody` remains the full description that
-// tooltips and aria-labels read. A parse error shows the line it sits on.
 export function markLabel(e: TimelineEvent): string {
   if ('error' in e) return `L${e.line}`;
   const pin = 'pinned' in e && e.pinned ? ' pin' : '';
@@ -30,32 +20,21 @@ export function markLabel(e: TimelineEvent): string {
   }
 }
 
-// A mainline move and the annotation events that follow it.
 export type OutlineCell = { move: number; marks: number[] };
-// A null White cell is the PGN "…" placeholder; a null Black cell is blank.
 type OutlineRow = { num: number; white: OutlineCell | null; black: OutlineCell | null };
 
 export type FlowItem =
-  // Any non-move event inside a variation, parse errors included.
   | { type: 'mark'; i: number }
-  // `number` is the "3." / "3…" prefix, shown on White moves and whenever
-  // something interrupted the run of moves.
   | { type: 'move'; i: number; number: string | null }
-  // A nested `br` / its `ml`.
   | { type: 'open'; i: number }
   | { type: 'close'; i: number }
-  // The `ml` that ends the block.
   | { type: 'return'; i: number };
 
 export type OutlineBlock =
   | { type: 'rows'; rows: OutlineRow[] }
-  // Annotations with no mainline move to attach to, and stray `ml`s.
   | { type: 'marks'; marks: number[] }
-  // `head` is the opening `br`; `lines` are the script lines a whole-variation
-  // delete removes.
   | { type: 'variation'; head: number; lines: number[]; items: FlowItem[] }
   | { type: 'error'; i: number }
-  // `rs` / `st` / `fen` on the main line.
   | { type: 'divider'; i: number };
 
 export function buildMoveOutline(
@@ -64,8 +43,6 @@ export function buildMoveOutline(
 ): OutlineBlock[] {
   const blocks: OutlineBlock[] = [];
   let rows: OutlineRow[] = [];
-  // Only the newest row stays open: its last cell keeps collecting marks (and
-  // White's row its Black move) until the next row or block starts.
   let row: OutlineRow | null = null;
   let marks: number[] = [];
   let flow: Extract<OutlineBlock, { type: 'variation' }> | null = null;
@@ -120,8 +97,6 @@ export function buildMoveOutline(
         } else {
           flushMarks();
           const cell: OutlineCell = { move: i, marks: [] };
-          // Black completes an open White row; any other Black move opens a
-          // "…" row.
           if (st.turn === 'b' && row && !row.black) {
             row.black = cell;
           } else {
@@ -157,7 +132,6 @@ export function buildMoveOutline(
         break;
       case 'mainline':
         if (!flow) {
-          // Stray `ml` (already a script error); it stays seekable as a mark.
           marks.push(i);
         } else if (snapshots[i].branchDepth === 1) {
           flow.items.push({ type: 'return', i });

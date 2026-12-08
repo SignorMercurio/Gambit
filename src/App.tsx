@@ -1,7 +1,3 @@
-// Main app: owns the script, Start FEN, the playback clock and transport
-// state. It does not follow the clock frame by frame: `BoardColumn` draws the
-// frame, and App re-renders only when state or the reached event changes.
-
 import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { BoardColumn } from './components/BoardColumn';
 import { BOARD_EXPORT_SIZE } from './lib/boardExport';
@@ -60,8 +56,6 @@ const DRAFT_KEYS = {
   moveSound: 'gambit:draft:move-sound',
 } as const;
 
-// The footer's shortcut reference: the transport keymap (`transportAction`)
-// plus the keys other surfaces own.
 const FOOTER_KEYS = [
   'Space play/pause',
   '←/→ ±1s',
@@ -73,18 +67,12 @@ const FOOTER_KEYS = [
   'Click event or marker to seek',
 ];
 
-// Pointer idle time before present-mode chrome fades out during playback.
 const PRESENT_IDLE_MS = 2000;
 
 const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
 const MAX_TEXT_IMPORT_BYTES = 1_000_000;
 
-// Where the window transport keys stay out. Text entries keep every key (the
-// scrub range mirrors the keymap itself), and an open menu keeps Space for
-// its items; Space is transport on every other target, buttons and tabs
-// included (Enter still activates them). ←/→ also stay out of the groups that
-// walk focus with arrows.
 const SPACE_EXEMPT = `${TEXT_ENTRY_SELECTOR}, select, [role="menu"]`;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
 
@@ -92,7 +80,6 @@ function saveDraft(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Local persistence is best-effort; playback must keep working if storage is unavailable.
   }
 }
 
@@ -104,8 +91,6 @@ function useDraftText(key: string, fallback: string) {
       return fallback;
     }
   });
-  // Debounced against per-keystroke writes; the pagehide flush covers a tab
-  // closing inside the debounce window.
   useEffect(() => {
     const id = window.setTimeout(() => saveDraft(key, value), 300);
     const flush = () => saveDraft(key, value);
@@ -118,7 +103,6 @@ function useDraftText(key: string, fallback: string) {
   return [value, setValue] as const;
 }
 
-// Only the newest pick may commit.
 function importTextFile(
   file: File,
   latestRead: { current: number },
@@ -165,22 +149,15 @@ export default function App() {
   const [tab, setTab] = useState<PanelTab>('script');
   const [scriptViewRaw, setScriptView] = useDraftText(DRAFT_KEYS.scriptView, 'moves');
   const scriptView: ScriptView = scriptViewRaw === 'text' ? 'text' : 'moves';
-  // Present mode is purely a view flag: the board stays script + FEN + time.
   const [present, setPresent] = useState(RENDER_MODE);
   const [presentPgnRaw, setPresentPgn] = useDraftText(DRAFT_KEYS.presentPgn, '0');
   const presentPgn = presentPgnRaw === '1';
-  // `moveSoundEnabled`, not `=== '1'`, keeps a junk draft at the default ON.
   const [moveSoundRaw, setMoveSoundDraft] = useDraftText(DRAFT_KEYS.moveSound, '1');
   const moveSoundOn = moveSoundEnabled(moveSoundRaw);
   const [chromeHidden, setChromeHidden] = useState(false);
   const chromeHiddenRef = useLatest(chromeHidden);
   const scriptTextRef = useLatest(scriptText);
-  // Landing reads the transport state at release, not pointer-down: playback
-  // can flip mid-drag, and a paused board parked exactly on an event's
-  // timestamp shows it at age 0 (invisible).
   const playingRef = useLatest(playing);
-  // Texts before each gesture, structured edit, or import, newest last. Typing
-  // clears it: the textarea has its own undo, and ours never reverts typing.
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   const [scriptEditError, setScriptEditError] = useState<string | null>(null);
@@ -199,7 +176,6 @@ export default function App() {
     return playbackDuration(
       worldBuild.visualEndTime,
       getSubtitleEnd(subtitleCues),
-      // Narration that outlasts the script extends playback, like subtitles.
       narration?.duration,
     );
   }, [worldBuild.visualEndTime, subtitleCues, narration]);
@@ -217,9 +193,6 @@ export default function App() {
   const latestScriptReadRef = useRef(0);
   const latestSubtitleReadRef = useRef(0);
 
-  // The one way the script text is replaced. Text, file name, undo stack
-  // (`nextUndoStack`) and edit error move together; the import error does not,
-  // since it names a file that never loaded.
   const applyScript = useCallback(
     (text: string, opts?: { fileName?: string | null; undo?: 'push' | 'pop' }) => {
       latestScriptReadRef.current++;
@@ -236,7 +209,6 @@ export default function App() {
     if (undoStack.length > 0) applyScript(undoStack[undoStack.length - 1], { undo: 'pop' });
   }, [applyScript, undoStack]);
 
-  // Typing also dismisses the script import error, as in the subtitle textarea.
   const onScriptTextEdit = useCallback(
     (text: string) => {
       applyScript(text);
@@ -282,7 +254,6 @@ export default function App() {
       lastTickRef.current = now;
       const next = Math.min(duration, clock.get() + dt * speed);
       clock.set(next);
-      // Also stops a playhead that was sought or clamped onto the end.
       if (next >= duration) setPlaying(false);
       raf = requestAnimationFrame(tick);
     }
@@ -292,13 +263,9 @@ export default function App() {
 
   const { scriptErrors, snapshots, rejectedEventIndexes } = worldBuild;
 
-  // The two things outside the board column that follow the clock, each as an
-  // index that changes only when the playhead crosses an event.
-  // The side panel is unmounted in present mode, so nothing reads this then.
   const reachedEventIndex = useClockValue(clock, (t) =>
     present ? -1 : lastEventIndexAt(events, t),
   );
-  // During a successful `rp`, Present highlights the replayed source move.
   const showPresentPgn = present && presentPgn;
   const presentationEventIndex = useClockValue(clock, (t) => {
     if (!showPresentPgn) return -1;
@@ -311,9 +278,6 @@ export default function App() {
     [scriptErrors],
   );
 
-  // Event-anchored seek: playing lands on t; paused lands just past t, clamped
-  // before the next event. Freshly written lines are not in `events` yet, so
-  // those callers pass their own boundary to landBetween.
   const seekEvent = useCallback(
     (t: number) => {
       clock.set(
@@ -323,8 +287,6 @@ export default function App() {
     [clock, events],
   );
 
-  // Commit path for every programmatic edit: pushes the prior text for undo
-  // and, while paused, lands the playhead at `landT`.
   const commitScriptEdit = useCallback(
     (next: string, landT?: number) => {
       applyScript(next, { undo: 'push' });
@@ -333,48 +295,37 @@ export default function App() {
     [clock, applyScript],
   );
 
-  // A gesture is stale when the script changed between pointer-down and up:
-  // its plan would target text it never previewed.
   const gestureIsStale = (): boolean => {
     if (scriptTextRef.current === scriptText) return false;
     setScriptEditError(SCRIPT_CHANGED_DURING_GESTURE_ERROR);
     return true;
   };
 
-  // The one way a planner's edit reaches React.
   const applyEditPlan = (plan: ScriptEditPlan) => {
     if (plan.kind === 'conflict') setScriptEditError(plan.error);
     else commitScriptEdit(plan.text, landBetween(plan.t, plan.nextT));
   };
 
-  // Each board gesture becomes one script line, stamped at the frame it was
-  // drawn on; stamping policy lives in planLineInsert.
   const recordGestureLine = (body: string, time: number) => {
     if (gestureIsStale()) return;
     applyEditPlan(planLineInsert(events, scriptText, time, body));
   };
 
-  // Stable for the memoized side panel; the call reads the playhead and
-  // script current at click time.
   const recordGestureLineRef = useLatest(recordGestureLine);
   const onInsert = useCallback(
     (body: string) => recordGestureLineRef.current(body, clock.get()),
     [clock, recordGestureLineRef],
   );
 
-  // Gesture feedback has one home: the edit error the planners write to.
   const onMoveRejected = (from: string, time: number, chessState: Chess.GameState) => {
     const reason = Chess.explainNoMoves(chessState, from);
     if (!reason) return;
     setScriptEditError(`Can't move from ${from} at ${fmtTime(time, 'always')}: ${reason}.`);
   };
 
-  // Chess resolution happens here against the drawn position; the
-  // branch-aware policy is planMoveGesture's.
   const onMoveGesture = (from: string, to: string, time: number, chessState: Chess.GameState) => {
     if (gestureIsStale()) return;
     const candidates = Chess.movesBetween(chessState, from, to);
-    // Promotion records a queen; underpromotion stays a hand edit.
     const mv = candidates.find((m) => !m.promotion || m.promotion === 'q');
     if (!mv) return;
     const san = Chess.sanForMove(chessState, mv);
@@ -398,8 +349,6 @@ export default function App() {
     }
   };
 
-  // Retimes are free-form: the script re-sorts when an edit crosses other
-  // events, and structural damage surfaces as script errors.
   const onRetimeEvent = useCallback(
     (line: number, t: number) => {
       const edit = setLineTime(scriptText, line, t);
@@ -409,7 +358,6 @@ export default function App() {
     [scriptText, commitScriptEdit],
   );
 
-  // Setup's New: an empty script through the undoable path, so Undo restores it.
   const onNewScript = useCallback(() => applyScript('', { undo: 'push' }), [applyScript]);
 
   const onDeleteEvents = useCallback(
@@ -426,7 +374,6 @@ export default function App() {
     }
   }, [clock, duration]);
 
-  // Shared by the header and present-mode export buttons.
   const exportButtonProps = {
     type: 'button' as const,
     onClick: exportBoard,
@@ -440,9 +387,6 @@ export default function App() {
     latestSubtitleReadRef.current++;
   }, []);
 
-  // Present-mode chrome hides after pointer idle during playback and re-arms
-  // on play/pause. `arm` sets state only when hidden, so a stream of
-  // pointermoves never re-renders App.
   useEffect(() => {
     if (!present) {
       setChromeHidden(false);
@@ -456,8 +400,6 @@ export default function App() {
     };
     arm();
     window.addEventListener('pointermove', arm, { passive: true });
-    // A stationary tap fires no pointermove; listening on window lets a tap
-    // reveal the hidden, pointer-inert bar.
     window.addEventListener('pointerdown', arm, { passive: true });
     window.addEventListener('focusin', arm);
     return () => {
@@ -468,10 +410,6 @@ export default function App() {
     };
   }, [present, playing]);
 
-  // Carries out the transport keymap (`transportAction`, documented in the
-  // footer) for the window listener and the scrub input; true when the key
-  // was the transport's. Callers own preventDefault. An event step lands
-  // through seekEvent.
   const handleTransportKey = useCallback(
     (e: TransportKey): boolean => {
       const action = transportAction(e);
@@ -492,27 +430,21 @@ export default function App() {
     [clock, pauseToggle, duration, events, seekEvent],
   );
 
-  // Set when Space was taken as transport, so its keyup cannot click the
-  // focused button (browsers activate buttons on Space keyup).
   const swallowSpaceUpRef = useRef(false);
 
   useEffect(() => {
     const within = (e: KeyboardEvent, selector: string) =>
       e.target instanceof Element && e.target.closest(selector) != null;
     function onKeyDown(e: KeyboardEvent) {
-      // Escape exits present mode from anywhere, since the Exit button may be
-      // faded; unguarded so `present` stays out of the deps.
       if (e.key === 'Escape') {
         setPresent(false);
         return;
       }
-      // A control that already handled the key owns it.
       if (e.defaultPrevented) return;
       if (
         (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey &&
         e.key.toLowerCase() === 'z'
       ) {
-        // Text entries keep their native undo.
         if (within(e, TEXT_ENTRY_SELECTOR)) return;
         e.preventDefault();
         undo();
@@ -521,9 +453,6 @@ export default function App() {
       const space = e.code === 'Space';
       if (space ? within(e, SPACE_EXEMPT) : within(e, ARROW_EXEMPT)) return;
       if (!handleTransportKey(e)) return;
-      // Plain arrows keep native scrolling. Space's default (page scroll,
-      // button activation) is suppressed, and so are modified arrows' (Alt+←
-      // is history back on some platforms).
       if (e.altKey || e.shiftKey) e.preventDefault();
       if (space) {
         e.preventDefault();
@@ -554,7 +483,6 @@ export default function App() {
         showPresentPgn ? ' app--present-pgn' : ''
       }${present && chromeHidden ? ' app--idle' : ''}${RENDER_MODE ? ' app--render' : ''}`}
     >
-      {/* Driven entirely by the playback clock (useNarration). */}
       {narration && <audio ref={narrationTrack.audioRef} src={narration.url} preload="auto" />}
       <div className="sr-only" role="status" aria-live="polite">
         {exporting && 'Exporting board PNG.'}
@@ -618,8 +546,6 @@ export default function App() {
           onMoveGesture={onMoveGesture}
           onMoveRejected={onMoveRejected}
           presentControls={
-            // Present-only controls ride the floating transport and auto-hide
-            // with it.
             present && (
               <div className="present-controls">
                 <button
@@ -659,7 +585,6 @@ export default function App() {
           />
         )}
 
-        {/* Unmounted, not hidden, in present mode; all its state lives in App. */}
         {!present && (
           <SidePanel
             tab={tab}
@@ -710,7 +635,6 @@ export default function App() {
 
       {!present && (
         <footer className="footer">
-          {/* Each entry is one unbreakable unit, so a wrap falls between them. */}
           {FOOTER_KEYS.map((k) => (
             <Fragment key={k}>
               <span className="nowrap">{k}</span>

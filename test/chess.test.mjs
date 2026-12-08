@@ -1,5 +1,3 @@
-// The chess.js adapter: SAN, FEN, and the questions the board gesture asks.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './support.mjs';
@@ -26,7 +24,6 @@ test('a refused press explains itself', async () => {
     "it's White to move",
     'pressing the opponent\'s piece names whose turn it is',
   );
-  // Knight d2 absolutely pinned to the e1 king by the bishop on b4.
   const pinned = Chess.stateFromFEN('4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1');
   assert.equal(
     Chess.explainNoMoves(pinned, 'd2'),
@@ -38,8 +35,6 @@ test('a refused press explains itself', async () => {
     null,
     'an empty square warrants no message — nothing there offered a drag',
   );
-  // The reason is re-derived, not taken on trust: a piece that *can* move
-  // must never be handed a sentence saying it cannot.
   assert.equal(
     Chess.explainNoMoves(startingState, 'e2'),
     null,
@@ -48,7 +43,6 @@ test('a refused press explains itself', async () => {
 });
 
 test('the gesture asks for targets and moves by square name', async () => {
-  // By square name only, so the [file, rank] tuple layout stays inside the adapter.
   assert.deepEqual(
     [...Chess.legalTargets(startingState, 'e2')].sort(),
     ['e3', 'e4'],
@@ -60,8 +54,6 @@ test('the gesture asks for targets and moves by square name', async () => {
     0,
     "the opponent's piece reaches nothing on this turn",
   );
-  // Four promotions share one destination: the set collapses them, and the
-  // move list must not, or the gesture could not pick the queen.
   const promoting = Chess.stateFromFEN('7k/4P3/8/8/8/8/8/4K3 w - - 0 1');
   assert.deepEqual([...Chess.legalTargets(promoting, 'e7')], ['e8']);
   const promotions = Chess.movesBetween(promoting, 'e7', 'e8');
@@ -116,8 +108,6 @@ test('check and mate suffixes follow chess.js', async () => {
     assert.ok(played, `fixture move ${san} must resolve`);
     scholarsMate = played.next;
   }
-  // Any of the three markers parses and sanForMove answers the canonical one.
-  // One table, so every position checks all nine cases.
   for (const [state, base, canonical] of [
     [startingState, 'e4', 'e4'],
     [rookCheck, 'Ra8', 'Ra8+'],
@@ -183,18 +173,14 @@ test('a capture is flagged and applied', async () => {
 });
 
 test('FEN follows chess.js plus three position checks', async () => {
-  // The three position checks are the ones chess.js takes on trust.
   for (const [fen, reason] of [
     ['7k/8/8/8/8/8/PP6/4K3 w - b3 0 1', /en[- ]passant/i],
     ['8/8/8/8/8/8/8/4K3 w - - 0 1', /king/i],
     ['4k3/8/8/8/8/8/4K3/4K3 w - - 0 1', /king/i],
     ['P3k3/8/8/8/8/8/8/4K3 w - - 0 1', /pawn/i],
-    // Black already in check on White's move: Rxe8 would capture the king.
     ['4k3/4R3/8/8/8/8/8/4K3 w - - 0 1', /Black is in check with White to move/],
-    // A K right with a knight in the corner would castle the knight.
     ['4k3/8/8/8/8/8/8/4K2N w K - 0 1', /castling right K needs .* rook on h1/],
     ['3k3r/8/8/8/8/8/8/4K3 b k - 0 1', /castling right k needs the king on e8/],
-    // An e6 target with no black pawn on e5 would let dxe6 remove the knight.
     ['4k3/8/8/3PN3/8/8/8/4K3 w - e6 0 1', /en-passant square e6/],
   ]) {
     assert.throws(() => Chess.stateFromFEN(fen), reason);
@@ -209,7 +195,6 @@ test('FEN follows chess.js plus three position checks', async () => {
 });
 
 test('playSAN is memoized by position and SAN', async () => {
-  // By value, so rebuilds share `next` and its legal-move cache.
   const played = Chess.playSAN('e4', startingState);
   assert.equal(Chess.playSAN('e4!', Chess.stateFromFEN(Chess.STARTING_FEN)), played);
   assert.ok(Object.isFrozen(played) && Object.isFrozen(played.move.from));

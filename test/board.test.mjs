@@ -1,5 +1,3 @@
-// Board gestures, orientation, and the geometry of its marks.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bareStyles, cssRule, axis, contrast } from './css.mjs';
@@ -35,9 +33,9 @@ test('a gesture commits only what it previewed', async () => {
   const moveGesture = beginMoveGesture(owner, 'g1', new Set(['f3']), (from, to) =>
     moveCalls.push(`${from}-${to}`),
   );
-  finishBoardGesture(moveGesture, 'e5'); // not a legal target
-  finishBoardGesture(moveGesture, 'g1'); // released on the origin
-  finishBoardGesture(moveGesture, null); // released off-board
+  finishBoardGesture(moveGesture, 'e5');
+  finishBoardGesture(moveGesture, 'g1');
+  finishBoardGesture(moveGesture, null);
   finishBoardGesture(moveGesture, 'f3');
   assert.deepEqual(moveCalls, ['g1-f3'], 'a move commits only onto a legal target');
 
@@ -48,15 +46,13 @@ test('a gesture commits only what it previewed', async () => {
     (from, to) => annotationCalls.push(`arrow:${from}-${to}`),
     (square) => annotationCalls.push(`highlight:${square}`),
   );
-  finishBoardGesture(annotationGesture, null); // released off-board
-  finishBoardGesture(annotationGesture, 'c4'); // same square: highlight
-  finishBoardGesture(annotationGesture, 'f7'); // dragged away: arrow
+  finishBoardGesture(annotationGesture, null);
+  finishBoardGesture(annotationGesture, 'c4');
+  finishBoardGesture(annotationGesture, 'f7');
   assert.deepEqual(annotationCalls, ['highlight:c4', 'arrow:c4-f7']);
 });
 
 test('board orientation is a reversible view transform', async () => {
-  // Pieces, overlays, and pointer gestures all go through this transform, so
-  // a lossy round trip would make them disagree after a flip.
   for (const orientation of ['white', 'black']) {
     for (let r = 0; r < 8; r++) {
       for (let f = 0; f < 8; f++) {
@@ -65,19 +61,12 @@ test('board orientation is a reversible view transform', async () => {
       }
     }
   }
-  // Which square is the top-left cell in each perspective. The inverse
-  // (`squareFromBoardView(0, 0, …)`) needs no anchor of its own: the round trip
-  // closes it at f=0,r=7 and f=7,r=0.
   assert.deepEqual(boardViewPosition(0, 7, 'white'), { x: 0, y: 0 });
   assert.deepEqual(boardViewPosition(7, 0, 'black'), { x: 0, y: 0 });
 });
 
 test('the hl ring and the last-move flood differ in form', async () => {
-  // Kind is never color alone. The rare, aimed `hl` takes the ring; the last
-  // move, marked on every move, keeps the flood so it does not box every frame.
   assert.ok(boardTokens.boardLastMoveOnDark, 'the last move keeps its flood tokens');
-  // A translucent stroke takes on the square under it; opaque keeps one token
-  // instead of a per-square alpha pair.
   assert.match(
     boardTokens.boardHighlightRing,
     /^#[0-9a-f]{6}$/i,
@@ -88,8 +77,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
     undefined,
     'the old flood token is gone, so nothing can quietly re-flood `hl`',
   );
-  // Read from the element `LastMoveRect` returns, not Board.tsx source text,
-  // which fails open on a local rename.
   const { stroke, strokeWidth, fill, x, y, width, height, opacity } = LastMoveRect({
     view: { x: 3, y: 2 },
     fill: '#abcdef',
@@ -109,8 +96,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
     },
     'the last move takes no stroke or ring by any name — it stays a flood of the whole square it was handed (a ring on every move is visual noise) and ages out by fading at the opacity it was handed',
   );
-  // e2 (light) → e5 (dark), so the pair also pins the per-square amber stops;
-  // a single flood value for both would pass a same-color move.
   const plain = { fromF: 4, fromR: 1, toF: 4, toR: 4, t: 0 };
   assert.deepEqual(
     lastMoveSquares(plain).map((sq) => sq.fill),
@@ -132,8 +117,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
     judged[1].alpha > 0 && judged[1].alpha < 1,
     'the judgment is a tint over the square, not a repaint of it',
   );
-  // The live overlay and the gesture preview both render through `HlRing`;
-  // a passthrough props bag would let a call site override the geometry.
   const ring = HlRing({ view: { x: 0, y: 0 } }).props;
   assert.equal(ring.fill, 'none', 'the ring is a stroke, never a flood');
   assert.equal(ring.stroke, boardTokens.boardHighlightRing);
@@ -144,8 +127,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
     { ...ring, cx: 350, cy: 250 },
     'only the center moves with the square — one pen, one radius, everywhere',
   );
-  // The optional props may move the ring's opacity and its growth, and
-  // nothing else. A call site cannot reach the pen.
   const scaled = HlRing({ view: { x: 0, y: 0 }, opacity: 0.5, scale: 2 }).props;
   assert.deepEqual(
     { ...scaled, opacity: ring.opacity, transform: ring.transform },
@@ -160,16 +141,9 @@ test('the hl ring and the last-move flood differ in form', async () => {
 });
 
 test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp', async () => {
-  // Two color tables, because the board and the panel are different grounds;
-  // TypeScript's `Record<MoveAnnotation, string>` already keeps both exhaustive.
-  // A broken ratio function passes every floor by inventing large numbers, so
-  // pin two spec-fixed pairs; the max alone would pass a degenerate function.
   assert.equal(contrast('#ffffff', '#000000').toFixed(2), '21.00');
   assert.equal(contrast('#ffffff', '#777777').toFixed(2), '4.48');
 
-  // The move list is chrome and holds body AA, the floor the board badge gives
-  // up. Checked on every backdrop a mark renders on; the lighter variation
-  // inset fails first.
   const CHROME_BACKDROPS = {
     'panel well': '#283045',
     'variation inset': '#31384c',
@@ -196,9 +170,6 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
       `${selector} holds body-text contrast while active`);
   }
 
-  // The board badge knowingly sits under the 3:1 large-text floor for some
-  // qualities, so no contrast floor is asserted for it; the rimless disc is,
-  // via the element `BadgeDisc` returns.
   {
     const { stroke, strokeWidth, fill, cx, cy, r } = BadgeDisc({
       annotation: 'great',
@@ -220,8 +191,6 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
   }
   assert.equal(annotationInk, '#ffffff', 'the badge glyph is white, as in the reference');
 
-  // The badge hangs off its square's top-right corner, outside the viewBox on
-  // the h-file and 8th rank; the PNG export rasterizes that box, so it must clamp.
   for (let x = 0; x < 8; x++) {
     for (let y = 0; y < 8; y++) {
       const [cx, cy] = badgeCenter({ x, y });
@@ -233,15 +202,11 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
       }
     }
   }
-  // A clamp that swallows the overhang everywhere also stays on the board, so
-  // pin the corner too. Interior squares get the corner itself…
   assert.deepEqual(
     badgeCenter({ x: 3, y: 3 }),
     [400, 300],
     'an interior badge centers on its square’s corner rather than inside it',
   );
-  // …and an edge square the closest point the board permits: one radius plus
-  // the margin in, stated in tokens so a retuned margin still passes.
   assert.deepEqual(
     badgeCenter({ x: 7, y: 0 }),
     [BOARD_SIZE - BADGE_R - BADGE_EDGE_MARGIN, BADGE_R + BADGE_EDGE_MARGIN],

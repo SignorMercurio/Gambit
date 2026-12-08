@@ -1,5 +1,3 @@
-// Text transforms and gesture planners: every editing surface writes through these.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, worldWithEvents, worldFrom } from './support.mjs';
@@ -43,8 +41,6 @@ test('a line insert takes the next free slot and reports its landing bound', asy
 });
 
 test('a playhead parked just under the next event still finds the slot below', async () => {
-  // The paused playhead parks 0.05s before the next event, and Math.round
-  // half-up puts that on the cap's decisecond; the clamp must step back.
   const parked = '[00:00.0] e4\n[00:00.5] e5';
   const parkedPlan = planLine(parked, 0.45, 'hl e4');
   assert.equal(parkedPlan.kind, 'edit');
@@ -56,8 +52,6 @@ test('a playhead parked just under the next event still finds the slot below', a
 });
 
 test('a stamp never sorts before the previous event', async () => {
-  // Off-grid neighbours share a decisecond, so rounding could slip the stamp
-  // before Nf3 and run it against a position the gesture never previewed.
   const offGrid = '[0:05.16] Nf3\n[0:05.24] hl e4';
   const offGridPlan = planLine(offGrid, 5.2, 'hl d5');
   assert.equal(
@@ -86,16 +80,12 @@ test('a different move wraps itself in a br/ml variation', async () => {
 });
 
 test('a wrap with no room is a conflict, never a plain insert', async () => {
-  // A plain insert before a future SAN can leave that SAN legal for the other
-  // side and silently change its meaning.
   const pinchedMainline = '[1.95] e4\n[2.2] e5';
   const pinchedPlan = planMove(pinchedMainline, 2, 'c5');
   assert.equal(pinchedPlan.kind, 'conflict');
 });
 
 test('a rejected FEN does not cut continuity', async () => {
-  // The planner reads the world's applied/rejected outcome, so the future e5
-  // is still protected by a full variation.
   const rejectedFenScript = '[1] e4\n[3] fen bad\n[4] e5';
   const rejectedFenPlan = planMove(rejectedFenScript, 2, 'c5', new Set([1]));
   assert.equal(rejectedFenPlan.kind, 'edit');
@@ -105,8 +95,6 @@ test('a rejected FEN does not cut continuity', async () => {
 });
 
 test('a rejected SAN still protects the line after it', async () => {
-  // Unlike a malformed FEN, a rejected SAN is position-dependent: a move
-  // inserted before it could make it legal and silently revive the bad line.
   const rejectedMoveScript = '[3] e5';
   const rejectedMoveWorld = worldFrom(rejectedMoveScript);
   assert.deepEqual([...rejectedMoveWorld.rejectedEventIndexes], [0]);
@@ -161,7 +149,6 @@ test("a gesture line lands strictly between mind's-eye events", async () => {
 });
 
 test('removeLines treats its input as a set', async () => {
-  // A duplicate id must not cascade into deleting the following line.
   assert.equal(
     removeLines('[00:01] e4\n[00:02] e5\n[00:03] Nf3', [2, 2]),
     '[00:01] e4\n[00:03] Nf3',
@@ -169,8 +156,6 @@ test('removeLines treats its input as a set', async () => {
 });
 
 test('setLineTime rewrites in place or relocates, and reports the line', async () => {
-  // The Moves toolbar restores focus by the reported line, not by whichever
-  // index-keyed React child was reused.
   assert.deepEqual(
     setLineTime('[00:01] hl e4\n[00:02] hl d4', 1, 3),
     { text: '[00:02] hl d4\n[00:03] hl e4', line: 2 },
@@ -207,9 +192,7 @@ test('a free-form retime that breaks structure surfaces as a visible error', asy
 test('an edit pushes the text it replaced, Undo pops, and typing clears the stack', async () => {
   const pushed = nextUndoStack(['a'], 'b', 'c', 'push');
   assert.deepEqual(pushed, ['a', 'b']);
-  // Undo restores the top and never pushes what it replaced: there is no redo.
   assert.deepEqual(nextUndoStack(pushed, 'c', 'b', 'pop'), ['a']);
-  // Typing in the Text view: the textarea keeps its own native undo.
   assert.deepEqual(nextUndoStack(pushed, 'c', 'cd'), []);
 });
 

@@ -96,10 +96,6 @@ export function parseSrt(text: string): SubtitleParseResult {
   const isCueBoundary = (lineIndex: number) =>
     isIndexedCueBoundary(lineIndex) || parseTimeRangeLine(lines[lineIndex] ?? '') != null;
 
-  // A missing blank separator must not absorb every following cue into the
-  // current block. Recover at the next valid indexed or bare timestamp
-  // boundary, leave `i` there for the outer loop, and surface the malformed
-  // separator instead of silently repairing it.
   const readBlock = (): string[] => {
     const block: string[] = [];
     while (i < lines.length && lines[i].trim()) {
@@ -164,8 +160,6 @@ export function getActiveSubtitle(cues: SubtitleCue[], time: number): SubtitleCu
   for (let i = lo - 1; i >= 0; i--) {
     const cue = cues[i];
     if (cue.end > time && time >= cue.start) return cue;
-    // Once the whole preceding prefix has ended, no earlier cue can be active;
-    // this keeps overlap semantics without rescanning history every frame.
     if (i === 0 || endPrefixes[i - 1] <= time) break;
   }
   return null;

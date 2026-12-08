@@ -1,5 +1,3 @@
-// `rp`: mainline replay frames derived from the walk and the playback clock.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, worldWithEvents, worldFrom, rowText } from './support.mjs';
@@ -107,7 +105,6 @@ test('replay covers applied mainline moves and nothing inside br/ml', async () =
 });
 
 test('the event after a replay builds on its end position', async () => {
-  // Stale pre-replay walk state would typecheck clean, so it is asserted here.
   const afterReplay = worldFrom('[1] e4\n[2] hl e4 pin\n[3] rp\n[8] hl d4');
   assert.deepEqual(afterReplay.scriptErrors, []);
   const settled = worldFrameAt(afterReplay, 2, 4).snapshot;
@@ -153,7 +150,6 @@ test('a replay that overlaps the next event is rejected', async () => {
 });
 
 test('an untimed error after rp neither blocks nor interrupts the replay', async () => {
-  // The error borrows rp's time to keep its place; it is no event to overlap.
   const replayThenTypo = worldFrom('[1] e4\n[2] e5\n[3] rp\nfoo bar');
   assert.deepEqual(replayThenTypo.scriptErrors.map((error) => error.line), [4]);
   assert.equal(replayThenTypo.replaySequences.get(3), replayThenTypo.replaySequences.get(2));
@@ -170,8 +166,6 @@ test('replay needs at least one mainline move', async () => {
 });
 
 test('rp <seconds> sets the step on the decisecond grid', async () => {
-  // Frame times are integer deciseconds: in floats 0.8 * 5 overshoots 4.0 and
-  // would reject a replay ending exactly on the next event.
   const { events: steppedReplayEvents, world: steppedReplay } = worldWithEvents(
     '[1] e4\n[2] e5\n[3] Nf3\n[4] Nc6\n[5] Bb5\n[10] rp 0.8\n[14] cl',
   );
@@ -211,7 +205,6 @@ test('a replay at the tail extends playback', async () => {
 });
 
 test('replays share one template prefix as the main line grows', async () => {
-  // Each materialized frame still keeps its own clock and capture id.
   const growingReplay = worldFrom('[1] e4\n[2] rp\n[3] e5\n[4] rp');
   assert.deepEqual(growingReplay.scriptErrors, []);
   assert.equal(growingReplay.replayFrames.length, 2);

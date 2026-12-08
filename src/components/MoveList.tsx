@@ -1,11 +1,3 @@
-// The Script tab's Moves view: renders the outline from `buildMoveOutline`
-// (lichess-style rows, variation flows, non-move events as a kind-colored dot
-// plus a short label, one seek target) as a structured editor with a time
-// chip and delete × per event. Edits are
-// reported as script-text transforms, never applied to board state. Every
-// element mapped to an event carries data-evi={event index} so follow-scroll
-// and the current-move highlight find it regardless of nesting.
-
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   currentEventIndex,
@@ -41,12 +33,6 @@ type FocusRequest = { kind: 'line'; line: number } | { kind: 'index'; index: num
 
 const ROVING_SELECTOR = 'button, .pgn-time-input';
 
-// Click-to-edit timestamp chip: commits on Enter/blur, cancels on Escape.
-// ↑/↓ nudge without committing, since a commit re-parses the script and would
-// unmount the input. Chip math stays on the integer decisecond grid: float
-// ±0.1 steps stick or skip a tenth, and a floored prefill would make a no-edit
-// blur rewrite an off-grid line. Memoized; its props are scalars and stable
-// callbacks.
 const TimeChip = memo(function TimeChip({
   t,
   line,
@@ -62,7 +48,6 @@ const TimeChip = memo(function TimeChip({
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState('');
-  // A rejected commit flashes the chip; the class clears on animationend.
   const [rejected, setRejected] = useState(false);
   const cancelled = useRef(false);
   const restoreFocus = useRef(false);
@@ -98,8 +83,6 @@ const TimeChip = memo(function TimeChip({
       onChange={(e) => setVal(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          // Focus returns to the chip before this key's keypress, which would
-          // otherwise click it and reopen the editor.
           e.preventDefault();
           restoreFocus.current = true;
           e.currentTarget.blur();
@@ -143,7 +126,6 @@ type MoveListProps = {
   events: TimelineEvent[];
   snapshots: readonly StructureSnapshot[];
   reachedEventIndex: number;
-  // Lines with a script error; their cells get inline error styling.
   errorLines: ReadonlySet<number>;
   onSeek: (t: number) => void;
   playing: boolean;
@@ -152,9 +134,6 @@ type MoveListProps = {
   onDelete: (lines: number[]) => void;
 };
 
-// Takes the reached event, never the time, so playback re-renders the list
-// only when the playhead crosses an event. Events are time-sorted, so
-// `i <= reachedEventIndex` is exactly "fired".
 export const MoveList = memo(function MoveList({
   events,
   snapshots,
@@ -168,21 +147,15 @@ export const MoveList = memo(function MoveList({
 }: MoveListProps) {
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const outline = useMemo(() => buildMoveOutline(events, snapshots), [events, snapshots]);
-  // Fired is `i <= reachedEventIndex`; the current mark skips untimed errors.
   const currentIndex = currentEventIndex(events, reachedEventIndex);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  // One Tab stop for every control in the list; the hook's observer survives
-  // the chip's button/input swap.
   const roving = useRovingTabIndex(ROVING_SELECTOR, {
     mirrorTo: listRef,
     verticalArrows: true,
-    // Chip inputs join the tab stop but keep ↑/↓ for nudging.
     keySelector: 'button',
   });
 
-  // Focus restores after commit: a retime follows the line to where it moved;
-  // a delete takes the surviving control at the same index.
   useEffect(() => {
     if (!focusRequest) return;
     const container = listRef.current!;
@@ -199,9 +172,6 @@ export const MoveList = memo(function MoveList({
     setFocusRequest(null);
   }, [focusRequest, roving]);
 
-  // Follow the playhead only while playing, scrolling only the list, and not
-  // while a mouse is over it. Declared after the focus restore so it scrolls
-  // last.
   const followPausedRef = useRef(false);
   useEffect(() => {
     if (!playing || followPausedRef.current) return;
@@ -241,9 +211,6 @@ export const MoveList = memo(function MoveList({
     </button>
   );
 
-  // Element + time chip + delete ×. br/ml sides pass del: false so the pair
-  // stays intact (the block's own × deletes it). Error marks pass chip: false:
-  // a line without a valid `[t]` cannot be retimed.
   const tok = (
     key: string,
     inner: React.ReactNode,
@@ -267,7 +234,6 @@ export const MoveList = memo(function MoveList({
     </span>
   );
 
-  // One seek target per mark: the kind's dot plus its inline `markLabel`.
   const markSeek = (i: number, markKind: MarkerKind, e: TimelineEvent, body: string) => {
     const kind = markerKindFor(markKind, e.line, errorLines);
     const seek = (
@@ -292,9 +258,6 @@ export const MoveList = memo(function MoveList({
     return tok(`m${i}`, seek, e.line, e.t, body, markKind === 'err' ? { chip: false } : undefined);
   };
 
-  // The quality mark takes `annotationMarkColors` inline, except on the
-  // current row: no mark color reaches legible contrast on its pill, so it
-  // inherits the row ink, like `.pgn-varnum`.
   const moveBtn = (
     i: number,
     e: { t: number; line: number; san: string },
@@ -328,8 +291,6 @@ export const MoveList = memo(function MoveList({
     );
   };
 
-  // Blocks and rows key by position, tokens by event index (`mv3`, `m4`), so a
-  // re-render keeps an open time chip mounted.
   const mark = (i: number) => {
     const e = events[i];
     return 'error' in e ? markSeek(i, 'err', e, e.error) : markSeek(i, e.kind, e, eventBody(e));
@@ -362,8 +323,6 @@ export const MoveList = memo(function MoveList({
         );
       }
       case 'open':
-        // A br's time is ordering-only, so it gets no chip; the ml's is the
-        // visible restore moment.
         return (
           <span key={`o${i}`} className="pgn-paren" data-evi={i}>
             (

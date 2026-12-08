@@ -1,5 +1,3 @@
-// The snapshot walk: applied and rejected events, overlays, and br/ml structure.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, standardSetup, worldWithEvents, worldFrom, rowText } from './support.mjs';
@@ -20,8 +18,6 @@ test('the standard setup has no error', async () => {
 });
 
 test('object-prototype names are rejected moves, never command kinds', async () => {
-  // Command dispatch is own-key based; an inherited key would become a
-  // function-valued event kind that every switch silently drops.
   const { events: prototypeNames, world: prototypeWorld } = worldWithEvents(
     '[00:01] constructor\n[00:02] __proto__',
   );
@@ -32,7 +28,6 @@ test('object-prototype names are rejected moves, never command kinds', async () 
 });
 
 test('a null move is a script error, not a crash', async () => {
-  // chess.js accepts null moves even in strict mode.
   for (const san of ['--', '--!', '--+', '--??']) {
     const build = worldFrom(`[1] ${san}\n[2] e4`);
     assert.match(build.scriptErrors[0].error, /Invalid move/);
@@ -55,7 +50,6 @@ test('rejected events keep snapshots aligned and stay out of the presentation', 
   );
   assert.deepEqual([...runtimeWorld.rejectedEventIndexes], [0, 2]);
   assert.deepEqual(runtimeWorld.scriptErrors.map((error) => error.line), [1, 3]);
-  // snapshots[i] is the position before event i, rejected events included.
   assert.deepEqual(runtimeWorld.snapshots.slice(0, -1).map(({ chessState }) => ({
     fullmove: chessState.fullmove,
     turn: chessState.turn,
@@ -81,8 +75,6 @@ test('rejected events keep snapshots aligned and stay out of the presentation', 
 });
 
 test('errors report in script order', async () => {
-  // Errors accumulate in two passes, so their natural order is by stage. The
-  // fixture mixes parse and replay errors to expose that.
   const scrambled = buildWorld(
     parseScript(
       [
@@ -120,8 +112,6 @@ test('an unclosed br and a stray ml are errors that reject nothing', async () =>
     'outcome filtering must never flatten variation depth in presentation',
   );
 
-  // Reported but not rejected, so presentation still reads the depth the
-  // stream encodes.
   const strayMainlineWorld = worldFrom('[00:01] e4\n[00:02] ml');
   assert.equal(strayMainlineWorld.scriptErrors[0].line, 2);
   assert.match(strayMainlineWorld.scriptErrors[0].error, /^ml without matching br$/);
@@ -129,8 +119,6 @@ test('an unclosed br and a stray ml are errors that reject nothing', async () =>
 });
 
 test('each snapshot knows how many variations are open', async () => {
-  // The one count of br/ml structure: the Moves view, present mode's main
-  // line, and the walk itself all read it instead of re-deriving it.
   const { snapshots } = worldFrom(
     '[1] e4\n[2] br\n[3] e5\n[4] br\n[5] Nf3\n[6] ml\n[7] ml\n[8] e5\n[9] ml',
   );
@@ -169,8 +157,6 @@ test('mainline restore glides pieces home instead of snapping', async () => {
   const bystander = glidePositions.find((p) => p.side === 'b' && p.f === 0 && p.r === 6);
   assert.equal(bystander.restoredAt, undefined);
   assert.equal(bystander.moveT, undefined, 'undisturbed pieces must not gain glide metadata');
-  // The branch-entry snapshot itself must keep pre-branch metadata: the glide
-  // rewrite rebinds, never mutates shared history.
   const branchEntry = Object.values(glideRestore.snapshots[2].positions).find(
     (p) => p.side === 'w' && p.f === 4 && p.r === 3,
   );
@@ -178,8 +164,6 @@ test('mainline restore glides pieces home instead of snapping', async () => {
 });
 
 test('a setup inside a variation re-mints piece identity', async () => {
-  // The setup matches the branch-entry types and counts, so only identity
-  // can differ.
   const pawnSetup = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
   const setupBranch = worldFrom(`[1] br\n[2] fen ${pawnSetup}\n[3] ml`);
   assert.deepEqual(setupBranch.snapshots.at(-1).positions, standardSetup.positions);
@@ -293,7 +277,6 @@ test('rs restores the Start FEN, st the standard position, and both clear transi
 test("br's timestamp only orders: any value between its neighbours renders the same", async () => {
   const early = worldWithEvents('[1] e4\n[1.2] br\n[3] e5\n[4] ml');
   const late = worldWithEvents('[1] e4\n[2.8] br\n[3] e5\n[4] ml');
-  // branchDepth is structure for the move lists, not something the board draws.
   const board = ({ world, events }, time) => {
     const { snapshot, ...frame } = worldFrameAtTime(world, events, time);
     const { branchDepth, ...drawn } = snapshot;
@@ -305,8 +288,6 @@ test("br's timestamp only orders: any value between its neighbours renders the s
 });
 
 test('check follows the position, never a + in the SAN', async () => {
-  // Qh5 gives check whether or not the author wrote the suffix, and a `fen`
-  // into a checked position has no SAN at all.
   const { snapshots } = worldFrom('[00:01] e4\n[00:02] f6\n[00:03] Qh5\n[00:04] fen 4k3/8/8/8/8/8/8/4R1K1 b - - 0 1\n[00:05] st');
   assert.equal(snapshots[2].check, null);
   assert.equal(snapshots[3].check?.sq, 'e8');

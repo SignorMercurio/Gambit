@@ -1,6 +1,3 @@
-// The wording every error surface shares: the errors band tags each row with
-// its line, so a message states the fault and nothing else.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, worldFrom } from './support.mjs';
@@ -12,8 +9,6 @@ const { parseScript } = await load('/src/lib/timeline.ts');
 
 const words = COMMANDS.flatMap((c) => c.words ?? []);
 
-// Sentence case, no trailing period, no line number. A message that opens with
-// a script token keeps the token as the author wrote it.
 const assertWording = (message, source) => {
   const opener = message.split(/[\s:]/)[0];
   assert.ok(/^[A-Z]/.test(message) || words.includes(opener), `${source}: "${message}" is not sentence case`);

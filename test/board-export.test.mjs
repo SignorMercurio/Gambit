@@ -1,5 +1,3 @@
-// PNG export: naming, the timeout ceiling, and the abort contract.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -25,8 +23,6 @@ test('the export is 1440px and named for the board time', async () => {
 });
 
 test('an export that never settles times out', async () => {
-  // The caller's `finally` waits on this promise, so without a ceiling a hung
-  // rasterize never reaches the 'Retry PNG' state.
   await assert.rejects(
     () => withTimeout(new Promise(() => {}), 10, BOARD_EXPORT_TIMEOUT_MESSAGE),
     { message: BOARD_EXPORT_TIMEOUT_MESSAGE },
@@ -40,8 +36,6 @@ test('an export that never settles times out', async () => {
 });
 
 test('the timeout clears its timer and honors abort', async () => {
-  // An uncleared loser's timer keeps the process (or the tab's timer queue)
-  // alive after every export.
   const liveTimers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
   const beforeTimers = liveTimers();
   await withTimeout(Promise.resolve(1), 60_000, 'unused');
@@ -80,8 +74,6 @@ test('the timeout clears its timer and honors abort', async () => {
 });
 
 test('an abandoned export delivers nothing', async () => {
-  // Timing out abandons the rasterize but cannot cancel it. Both impure steps
-  // are seams, so this exercises the contract instead of grepping the source.
   {
     const fakeBlob = { size: 1 };
     const runExport = async (aborted) => {
@@ -119,8 +111,6 @@ test('an abandoned export delivers nothing', async () => {
 });
 
 test('the gesture preview carries the class a snapshot removes', async () => {
-  // The class is the snapshot's only hook on the editor-only preview; both
-  // gesture kinds are checked.
   {
     const previewOwner = { pointerId: 1, buttonBit: 2 };
     const previews = [

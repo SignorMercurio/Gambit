@@ -1,16 +1,3 @@
-// Timeline parser. One event per line:
-//   [mm:ss] <command word> [argument]   words and arguments: `commands.ts`
-//   [mm:ss] a1->b2 [pin]                an arrow (also a1→b2, a1 to b2, arrow a1->b2)
-//   [mm:ss] <SAN>                       anything else is a move, which may
-//                                       carry a trailing !!/!/?/?? annotation
-// Branches nest: every `br` must be paired with a later `ml`.
-// `pin` keeps a highlight or arrow on screen until the next `cl`, `rs`, `st`, or `fen`;
-// without it they auto-fade after their lifetime window.
-// Lines starting with # or // are comments.
-// A line whose timestamp is missing or unparseable is an untimed error: it
-// takes the preceding timed line's time (0 when none precedes it) for
-// ordering only, so it sorts and pins where it sits in the script.
-
 import { parseSANSuffix } from './chess';
 import { COMMAND_PARSERS, parseArrow } from './commands';
 import {
@@ -19,8 +6,6 @@ import {
   MAX_SCRIPT_TIMESTAMP_SECONDS,
 } from './playback';
 
-// Move quality marks. `!?` / `?!` are deliberately unsupported: one badge
-// color per mark, with no overlap.
 export type MoveAnnotation = 'brilliant' | 'great' | 'mistake' | 'blunder';
 
 export const ANNOTATION_MARKS: Record<MoveAnnotation, string> = {
@@ -33,12 +18,9 @@ const ANNOTATION_BY_MARK = Object.fromEntries(
   Object.entries(ANNOTATION_MARKS).map(([annotation, mark]) => [mark, annotation]),
 ) as Record<string, MoveAnnotation>;
 
-// The single home of the `[time] body` line shape, for parsing, collision
-// scans and retiming. The captures preserve authored whitespace on retime.
 const TIMESTAMP = String.raw`\[\s*([0-9:.]+)\s*\]`;
 const SCRIPT_LINE_RE = new RegExp(String.raw`^(\s*)${TIMESTAMP}(\s*)(\S(?:.*\S)?)(\s*)$`);
 
-// A timestamp with nothing after it: a timed line that names no event.
 const BARE_TIMESTAMP_RE = new RegExp(`^${TIMESTAMP}$`);
 
 function isSkippedLine(raw: string): boolean {
@@ -64,23 +46,17 @@ function matchScriptLine(line: string): ScriptLineMatch | null {
   };
 }
 
-// Valid event lines only: null for blanks, comments, a bare `[00:05]`, and
-// anything with an invalid timestamp.
 export function parseScriptLine(line: string): ScriptLine | null {
   const match = matchScriptLine(line);
   return match && Number.isFinite(match.t) ? { t: match.t, body: match.body } : null;
 }
 
-// Rewrites only a valid event line, preserving everything after its bracket
-// byte-for-byte; an invalid line is never silently normalized into valid input.
 export function rewriteScriptLineTime(line: string, t: number): string | null {
   const match = matchScriptLine(line);
   if (!match || !isValidScriptTimestamp(match.t) || !isValidScriptTimestamp(t)) return null;
   return `${match.indent}${formatScriptTime(t)}${match.gap}${match.body}${match.trailing}`;
 }
 
-// SAN split from its quality mark, plus the badge it names. Shared by the
-// parser and the move list so the mark vocabulary cannot drift.
 export function splitSanAnnotation(san: string): { text: string } & (
   | { mark: string; annotation: MoveAnnotation }
   | { mark: null; annotation?: undefined }
@@ -99,7 +75,6 @@ export const MAX_SCRIPT_LINES = 5_000;
 
 type EventSource = { t: number; line: number; raw: string };
 
-// What a line says, apart from where and when it says it.
 export type EventFields =
   | { kind: 'move'; san: string; annotation?: MoveAnnotation }
   | { kind: 'highlight'; squares: string[]; pinned?: boolean }
@@ -117,8 +92,6 @@ export type EventFields =
 
 export type ParsedEvent = EventSource & EventFields;
 
-// `untimed`: the line had no usable timestamp, so `t` is borrowed from the
-// timed line before it and is never a moment of its own.
 export type ErrorEvent = EventSource & { error: string; kind?: undefined; untimed?: true };
 
 export type TimelineEvent = ParsedEvent | ErrorEvent;
@@ -139,14 +112,10 @@ function safeTimelineTime(t: number): number {
   return Math.min(MAX_SAFE_PLAYBACK_SECONDS, Math.max(0, t));
 }
 
-// Floors to deciseconds, so elapsed time never shows ahead of itself.
-// `fine`: 'never' = mm:ss; 'auto' = mm:ss[.t] when fractional; 'always' = mm:ss.t.
 export function fmtTime(t: number, fine: 'never' | 'auto' | 'always' = 'never'): string {
   return fmtDeci(Math.floor(safeTimelineTime(t) * 10), fine);
 }
 
-// Grid-exact surfaces (time chips, script lines) round to deciseconds and
-// format through this, so display and written text never disagree by a tenth.
 export function fmtDeci(deci: number, fine: 'never' | 'auto' | 'always' = 'never'): string {
   const totalDeciseconds = Number.isFinite(deci)
     ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(deci)))
@@ -161,7 +130,6 @@ export function fmtDeci(deci: number, fine: 'never' | 'auto' | 'always' = 'never
   return `${head}.${tenths}`;
 }
 
-// House style for generated and retimed lines: `[mm:ss]`, or `[mm:ss.t]`.
 export function formatScriptTime(t: number): string {
   const scriptTime = Math.min(MAX_SCRIPT_TIMESTAMP_SECONDS, safeTimelineTime(t));
   return `[${fmtDeci(Math.round(scriptTime * 10), 'auto')}]`;
@@ -217,8 +185,6 @@ export function parseScript(text: string): TimelineEvent[] {
       raw: lines[MAX_SCRIPT_LINES].trim(),
     }];
   }
-  // The last timed line's time, lent to untimed errors. The sort below is
-  // stable, so a borrowed time keeps the error right after that line.
   let lastT = 0;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i].trim();
@@ -253,9 +219,6 @@ export function parseScript(text: string): TimelineEvent[] {
     const { body } = matched;
     const at = { t, line, raw };
 
-    // A command word decides the line; a stray or missing argument is that
-    // command's error, never a fall-through. Without one, the line is an
-    // arrow or else SAN, whose suffix grammar the chess parser owns.
     const word = body.split(/\s+/)[0].toLowerCase();
     const parse = COMMAND_PARSERS.get(word);
     const parsed: EventFields | string = parse
@@ -272,9 +235,6 @@ export function parseScript(text: string): TimelineEvent[] {
   return events;
 }
 
-// The latest reached `ask` while its countdown runs. A later ask replaces an
-// earlier one outright: an expired latest means no card, even if an earlier
-// window is still open.
 export function activeAskAt(
   events: TimelineEvent[],
   time: number,
@@ -286,17 +246,12 @@ export function activeAskAt(
   return null;
 }
 
-// The row the playhead is on, given the last event it reached. An untimed
-// error only borrows its time, so it never takes the current mark from the
-// line it borrowed from.
 export function currentEventIndex(events: TimelineEvent[], reached: number): number {
   let i = reached;
   while (i >= 0 && 'untimed' in events[i]) i--;
   return i;
 }
 
-// Largest i with events[i].t <= time, or -1. The single playhead-to-event
-// rule; an event at exactly `time` counts as reached.
 export function lastEventIndexAt(events: TimelineEvent[], time: number): number {
   let lo = 0;
   let hi = events.length;

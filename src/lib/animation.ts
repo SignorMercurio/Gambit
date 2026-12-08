@@ -1,6 +1,3 @@
-// Playback-clock animation primitives shared by renderers and pure visual
-// domains. Boundary saturation lives here so every timed layer agrees.
-
 export function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }

@@ -1,5 +1,3 @@
-// The Moves view outline, present mode's mainline rows, and list keyboard focus.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, rowText, worldWithEvents } from './support.mjs';
@@ -13,15 +11,12 @@ const mainlineFrom = (text) => {
   return buildMainline(events, world.snapshots, world.rejectedEventIndexes);
 };
 
-// Every number in an outline is an index into the script's events.
 const outlineOf = (text) => {
   const { events, world } = worldWithEvents(text);
   return buildMoveOutline(events, world.snapshots);
 };
 
 test('presentation rows close at a reset', async () => {
-  // Fullmove counters on either side of a reset routinely coincide (most FENs
-  // are fullmove 1), so pairing on the number alone would join the two rows.
   const { rows: presRows } = buildMainline(
     [
       { kind: 'move', san: 'e4', t: 1, line: 1 },
@@ -46,8 +41,6 @@ test('presentation rows close at a reset', async () => {
 });
 
 test('the presentation cursor clears at a setup, not at a rejected FEN', async () => {
-  // The cursor index holds, per event, the mainline move the board represents
-  // once the playhead has reached that event.
   const { cursorByEvent: presentationResetCursors } = mainlineFrom('[1] e4\n[2] rs\n[3] e4');
   assert.equal(
     presentationResetCursors[1],
@@ -97,7 +90,6 @@ test('a variation is one flow block, and the main line resumes on a new row', as
           { type: 'move', i: 2, number: '1…' },
           { type: 'move', i: 3, number: '2.' },
           { type: 'mark', i: 4 },
-          // A Black move is numbered only when something interrupted the run.
           { type: 'move', i: 5, number: '2…' },
           { type: 'return', i: 6 },
         ],
@@ -133,16 +125,13 @@ test('setups divide the outline, and unattached events stay reachable', async ()
     { type: 'marks', marks: [0] },
     { type: 'divider', i: 1 },
     { type: 'error', i: 2 },
-    // A stray `ml` is a script error that still gets a seekable mark.
     { type: 'marks', marks: [3] },
     { type: 'rows', rows: [{ num: 1, white: { move: 4, marks: [] }, black: null }] },
-    // A parse error inside an open variation stays in its flow.
     { type: 'variation', head: 5, lines: [6, 7], items: [{ type: 'mark', i: 6 }] },
   ]);
 });
 
 test('an untimed error row sits where its line sits in the script', async () => {
-  // A line with no usable timestamp must not float above move 1.
   assert.deepEqual(outlineOf('[1] e4\n[2] e5\n[00:03 Nf3\nfoo\n[4] Nf3'), [
     {
       type: 'rows',
@@ -180,9 +169,7 @@ test('a non-move event shows its argument inline, not only in a tooltip', async 
     'replay 1.5s',
     'mind',
     'reveal',
-    // The full question: the stylesheet truncates it, so the text stays whole.
     'Which move wins?',
-    // A parse error names its line, as the errors band does.
     'L11',
   ]);
 });

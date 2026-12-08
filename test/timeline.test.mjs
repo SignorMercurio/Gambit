@@ -1,5 +1,3 @@
-// The script parser and its time formats.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './support.mjs';
@@ -25,8 +23,6 @@ test('rp and replay parse as one kind, with an optional step', async () => {
 });
 
 test('script lines parse and retime through one grammar', async () => {
-  // Rewrites preserve authored whitespace; malformed or body-less lines stay
-  // invalid rather than being repaired by the structured editor.
   assert.deepEqual(parseScriptLine('  [ 0:05.1 ]   hl e4 pin  '), {
     t: 5.1,
     body: 'hl e4 pin',
@@ -58,8 +54,6 @@ test('timestamps keep seconds under 60 and stop at the authored ceiling', async 
 });
 
 test('hl deduplicates repeated squares', async () => {
-  // Normalized at parse time so one short line cannot fan out into an
-  // arbitrarily large SVG subtree.
   const dedupedHighlight = parseScript('[00:01] hl e4,E4,e4,d5')[0];
   assert.deepEqual(dedupedHighlight.squares, ['e4', 'd5']);
 });
@@ -75,8 +69,6 @@ test('a script over the line limit is a single error', async () => {
 });
 
 test('a script over the character limit is a single error', async () => {
-  // One newline-free line, so only the character check can catch it. The bound
-  // is spelled out because `MAX_SCRIPT_CHARACTERS` is private to `timeline.ts`.
   const oversizedByCharacters = parseScript('x'.repeat(1_000_001));
   assert.equal(oversizedByCharacters.length, 1);
   assert.match(oversizedByCharacters[0].error, /1,000,000-character limit/);
@@ -87,7 +79,6 @@ test('a script over the character limit is a single error', async () => {
   );
 });
 
-// Lines as they sort: the parser's order is the order every consumer reads.
 const sortedLines = (text) => parseScript(text).map((event) => event.line);
 
 test('a line without a usable timestamp names what is wrong with it', async () => {
@@ -109,7 +100,6 @@ test('a timestamp with nothing after it is a timed error, not a missing timestam
 
 test('an untimed error never takes the current mark from the line it borrowed from', async () => {
   const events = parseScript('foo\n[1] e4\nbar\n[00:02 e5\n[3] hl z9');
-  // Sorted: foo (0, untimed), e4 (1), bar and `[00:02 e5` (1, untimed), hl z9 (3).
   assert.equal(currentEventIndex(events, lastEventIndexAt(events, 0)), -1, 'nothing is reached yet');
   assert.equal(currentEventIndex(events, lastEventIndexAt(events, 1.5)), 1, 'the move stays current');
   assert.equal(currentEventIndex(events, lastEventIndexAt(events, 3)), 4, 'a timed error is a stop of its own');
@@ -132,10 +122,7 @@ test('a leading untimed error stays first', async () => {
 });
 
 test('an untimed error in the middle sits between its neighbours', async () => {
-  // Line 3 borrows 2: after line 2, and before the later line 4 also at 2.
   assert.deepEqual(sortedLines('[1] e4\n[2] e5\nfoo\n[2] hl e4\n[3] Nf3'), [1, 2, 3, 4, 5]);
-  // Out-of-order script: the error follows its own preceding line wherever
-  // that line sorts, and timed errors keep their own time.
   assert.deepEqual(sortedLines('[5] e4\nfoo\n[1] e5\n[1.5] hl z9'), [3, 4, 1, 2]);
 });
 
@@ -167,11 +154,7 @@ test('quality marks split off the SAN and name their badge', async () => {
 });
 
 test('an argument-free command rejects an argument by name', async () => {
-  // Not a fall-through to SAN ("bad chess"). `rp` is the one argument-free
-  // command that takes one.
   assert.match(parseScript('[1] cl e4')[0].error, /cl takes no arguments/i);
-  // The errors band and Moves view already tag each row with its line; the
-  // message itself must not repeat it.
   assert.equal(parseScript('[1] cl e4')[0].error, 'cl takes no arguments');
 
   assert.match(parseScript('[1] mind x')[0].error, /mind takes no arguments/i);

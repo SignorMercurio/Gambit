@@ -1,7 +1,3 @@
-// The board column: the board, the subtitle strip and the transport. It is the
-// one subtree that follows the playback clock frame by frame; `App` and the
-// editor panel re-render only when state or the reached event changes.
-
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AskCard } from './AskCard';
 import { Board } from './Board';
@@ -26,8 +22,6 @@ import { worldFrameAtTime, type WorldBuild } from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
 
-// Transport glyphs live at module scope: this column re-renders every playback
-// frame, and a stable element identity lets React bail out of the subtree.
 const PLAY_GLYPHS: Record<PlayState, React.ReactElement> = {
   pause: (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -68,15 +62,11 @@ const REWIND_GLYPH = (
 
 const SPEEDS = [0.5, 1, 2, 4];
 
-// The zoomed ruler's edge fades say which way it continues.
 function syncEdges(view: HTMLElement) {
   view.toggleAttribute('data-more-start', view.scrollLeft > 1);
   view.toggleAttribute('data-more-end', view.scrollLeft + view.clientWidth < view.scrollWidth - 1);
 }
 
-// A pointer press lands on whichever pin's hit box is DOM-last, so it is
-// re-aimed at the pin nearest in x within the hit pin's lane. The hit box
-// bounds the snap distance: a press outside every box reaches the scrubber.
 function aimedPin(pin: HTMLElement, clientX: number): HTMLElement {
   const lane = Array.from(
     pin.parentElement?.querySelectorAll<HTMLElement>(
@@ -96,11 +86,6 @@ const PLAY_LABELS: Record<PlayState, string> = {
   replay: 'Restart playback',
 };
 
-// The time readout. Its current time is click-to-edit, like a Moves time chip:
-// Enter or blur seeks the typed time (anything `parseTime` reads) clamped to
-// 0…duration, Escape cancels, and an unparseable value never seeks but flashes
-// vermillion. The clock runs on underneath; the input holds its own text and
-// keeps the text's box, `ch`-sized to it.
 const TimeReadout = memo(function TimeReadout({
   clock,
   nowText,
@@ -114,15 +99,12 @@ const TimeReadout = memo(function TimeReadout({
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState('');
-  // A rejected seek flashes the time; the class clears on animationend.
   const [rejected, setRejected] = useState(false);
   const cancelled = useRef(false);
   const restoreFocus = useRef(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Opening focuses and selects the prefill; Enter or Escape hands focus back
-  // to the time (a click elsewhere keeps its own focus).
   useEffect(() => {
     if (editing) {
       inputRef.current?.focus();
@@ -146,13 +128,10 @@ const TimeReadout = memo(function TimeReadout({
           onChange={(e) => setVal(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              // Focus returns to the time button before this key's keypress,
-              // which would otherwise click it and reopen the editor.
               e.preventDefault();
               restoreFocus.current = true;
               e.currentTarget.blur();
             } else if (e.key === 'Escape') {
-              // Escape cancels the edit only; on the window it leaves Present.
               e.stopPropagation();
               cancelled.current = true;
               restoreFocus.current = true;
@@ -196,14 +175,12 @@ type BoardColumnProps = {
   clock: Clock;
   boardRef: { current: HTMLDivElement | null };
   events: TimelineEvent[];
-  // Time-sorted asks only: `activeAskAt` searches these every frame.
   asks: TimelineEvent[];
   worldBuild: WorldBuild;
   errorLines: ReadonlySet<number>;
   subtitleCues: SubtitleCue[];
   duration: number;
   orientation: BoardOrientation;
-  // The Script tab outside present mode; a running replay still disables gestures.
   editable: boolean;
   playing: boolean;
   onPauseToggle: () => void;
@@ -213,12 +190,9 @@ type BoardColumnProps = {
   onSpeed: (speed: number) => void;
   moveSoundOn: boolean;
   onToggleMoveSound: () => void;
-  // Gestures pass the frame they were drawn on: Board captures these at
-  // pointer-down, so a commit uses the time and position the author saw.
   onGestureLine: (body: string, time: number) => void;
   onMoveGesture: (from: string, to: string, time: number, chessState: GameState) => void;
   onMoveRejected: (from: string, time: number, chessState: GameState) => void;
-  // Present-only buttons, riding the floating transport.
   presentControls: ReactNode;
 };
 
@@ -227,24 +201,15 @@ export function BoardColumn(p: BoardColumnProps) {
   const { errorLines, subtitleCues, asks } = p;
   const time = useClockTime(clock);
 
-  // A successful `rp` selects one of its mainline frames by the clock.
   const worldFrame = worldFrameAtTime(p.worldBuild, events, time);
   const world = worldFrame.snapshot;
 
-  // Keyed by the drawn frame, not the event behind it, so every landing sounds
-  // through one rule.
   useMoveSound(moveSoundKey(world.lastMove), moveSoundOn);
 
   const activeSubtitle = getActiveSubtitle(subtitleCues, time);
   const activeSubtitleText = activeSubtitle ? formatSubtitleText(activeSubtitle.text) : '';
-  // A live question card takes the subtitle strip; an overlapping cue yields.
   const activeAsk = activeAskAt(asks, time);
 
-  // The strip is as tall as the tallest cue or question it will ever show:
-  // every one is laid out, hidden, in the live cue's own grid cell, so the
-  // track's height is a property of the files, never of the playhead.
-  // Two memos: `asks` is rebuilt on every script edit, the cues only when the
-  // SRT changes, and a long SRT is the expensive half.
   const sizerCues = useMemo(
     () => subtitleCues.map((cue, i) => <p key={i}>{formatSubtitleText(cue.text)}</p>),
     [subtitleCues],
@@ -261,17 +226,11 @@ export function BoardColumn(p: BoardColumnProps) {
     [sizerCues, asks],
   );
 
-  // Ruler zoom is view state: it widens the track inside the ruler's viewport
-  // and never touches the clock.
   const [zoom, setZoom] = useState<TimelineZoom>(1);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  // What a zoom change holds still: a point of the track (as a fraction) and
-  // the screen x it sat at.
   const zoomAnchorRef = useRef<{ frac: number; x: number } | null>(null);
   const zoomRef = useLatest(zoom);
-  // `clientX` anchors the pointer (wheel zoom); otherwise the playhead when it
-  // is in view, else the viewport's centre.
   const zoomTo = useCallback(
     (next: TimelineZoom, clientX?: number) => {
       const view = viewRef.current;
@@ -284,7 +243,6 @@ export function BoardColumn(p: BoardColumnProps) {
         clientX ??
         (playX >= viewBox.left && playX <= viewBox.right ? playX : viewBox.left + viewBox.width / 2);
       zoomAnchorRef.current = { frac: (x - trackBox.left) / trackBox.width, x };
-      // Fit is not a scroll container, so its offset is cleared while it still is one.
       if (next === 1) view.scrollLeft = 0;
       setZoom(next);
     },
@@ -301,7 +259,6 @@ export function BoardColumn(p: BoardColumnProps) {
     }
     if (view) syncEdges(view);
   }, [zoom]);
-  // Follow the playhead on a zoomed ruler, by `playheadScroll`'s rule.
   const lastFrameRef = useRef({ time, playing: p.playing });
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -320,9 +277,6 @@ export function BoardColumn(p: BoardColumnProps) {
     );
     if (next !== null) view.scrollLeft = next;
   });
-  // Ctrl/Cmd+wheel (a trackpad pinch arrives as one) steps the zoom about the
-  // pointer. A native listener: React's wheel listener is passive, and this
-  // must cancel the browser's own page zoom.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -341,7 +295,6 @@ export function BoardColumn(p: BoardColumnProps) {
     return () => view.removeEventListener('wheel', onWheel);
   }, [zoomTo, zoomRef]);
 
-  // Clock-independent rows are memoized so a tick skips them.
   const tickRow = useMemo(
     () => (
       <div className="timeline-ticks" aria-hidden="true">
@@ -354,8 +307,6 @@ export function BoardColumn(p: BoardColumnProps) {
     ),
     [duration, zoom],
   );
-  // Rate, SFX and ruler zoom share one wrapper: the transport grid names one cell per
-  // child, so a second bare child would auto-place into a free cell.
   const transportPrefs = useMemo(
     () => (
       <div className="transport-prefs">
@@ -382,7 +333,6 @@ export function BoardColumn(p: BoardColumnProps) {
         >
           SFX
         </button>
-        {/* One button cycles the levels; the ruler itself shows the result. */}
         <button
           type="button"
           className="mute-btn"
@@ -406,16 +356,10 @@ export function BoardColumn(p: BoardColumnProps) {
   const durationText = fmtTime(duration, 'always');
   const timeRangeText = `${currentTimeText} of ${durationText}`;
 
-  // One roving tab stop for the whole pin row (toolbar pattern): arrows walk
-  // pins, Tab leaves the row.
   const pinsRoving = useRovingTabIndex<HTMLDivElement>('.marker');
 
-  // The pin under the pointer's aim, marked `data-aim` for the hover growth.
-  // Imperative, like the roving stop, so pointer motion never re-renders.
   const aimRef = useRef<HTMLElement | null>(null);
 
-  // Error lines pin too, so a broken line can be seen and sought. Pins stay in
-  // time order in one toolbar; `data-lane` only places them.
   const timelinePins = useMemo(() => {
     const setAim = (pin: HTMLElement | null) => {
       if (aimRef.current === pin) return;
@@ -439,7 +383,6 @@ export function BoardColumn(p: BoardColumnProps) {
         onPointerMove={(ev) => setAim(pinAt(ev))}
         onPointerLeave={() => setAim(null)}
         onClick={(ev) => {
-          // detail 0 is a keyboard activation: the focused pin, not an aim.
           const pin =
             ev.detail === 0
               ? (ev.target as Element).closest<HTMLElement>('.marker')
@@ -448,8 +391,6 @@ export function BoardColumn(p: BoardColumnProps) {
         }}
       >
         {events.map((e, i) => {
-          // Parse errors are error events; runtime errors (illegal SAN, bad
-          // FEN) are move/fen events whose line the world walk rejected.
           const kind = 'error' in e ? 'err' : markerKindFor(e.kind, e.line, errorLines);
           const isErr = kind === 'err';
           return (
@@ -501,7 +442,6 @@ export function BoardColumn(p: BoardColumnProps) {
 
       <div
         className={`subtitle-strip ${activeAsk ? 'is-ask' : activeSubtitle ? '' : 'is-empty'} ${
-          // A script with questions needs the subtitle track even without an SRT.
           subtitleCues.length === 0 && asks.length === 0 ? 'no-track' : ''
         }`}
         style={activeAsk ? ({ '--ask-ink': markerColors.ask } as CSSProperties) : undefined}
@@ -521,8 +461,6 @@ export function BoardColumn(p: BoardColumnProps) {
         >
           {PLAY_GLYPHS[playState]}
         </button>
-        {/* Rewind keeps the play state; the play button owns replay from
-           the end. */}
         <button
           type="button"
           className="ctrl-btn"
@@ -565,8 +503,6 @@ export function BoardColumn(p: BoardColumnProps) {
             value={time}
             onChange={(e) => clock.set(parseFloat(e.target.value))}
             onKeyDown={(e) => {
-              // Scrubbing parks focus here and the window shortcuts skip
-              // inputs, so the keymap is mirrored over the native arrows.
               if (p.onTransportKey(e)) e.preventDefault();
             }}
             className="scrub-input"

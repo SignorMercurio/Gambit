@@ -1,10 +1,3 @@
-/* =====================================================================
-   Self-hosted fonts (latin subsets, variable weight); no network fonts.
-   Files live in public/fonts/ and index.html preloads the same two files —
-   keep the paths in sync. `font-display: block`, not `swap`: both are local
-   and preloaded, and `swap` would flash a fallback mid-recording.
-   ===================================================================== */
-
 @font-face {
   font-family: 'Schibsted Grotesk';
   src: url('/fonts/schibsted-grotesk-var.woff2') format('woff2');
@@ -15,17 +8,10 @@
 @font-face {
   font-family: 'Lilex';
   src: url('/fonts/lilex-var.woff2') format('woff2');
-  /* Lilex's variable wght axis tops out at 700; the mono tiers reach 700 and
-     no further (800 belongs to the Schibsted wordmark alone). */
   font-weight: 100 700;
   font-style: normal;
   font-display: block;
 }
-/* CJK companion for the mono stack; `local()` only, so it ships no CJK payload.
-   `size-adjust: 120%` lands each 1em Han glyph on exactly two 0.6em mono cells;
-   `unicode-range` keeps the adjust off latin. `local()` matches PostScript/full
-   names, never family names (one silently drops the whole @font-face), so the
-   family-name fallback lives in --font-cjk. */
 @font-face {
   font-family: 'Gambit Mono CJK';
   src: local('PingFangSC-Regular'), local('HiraginoSansGB-W3'),
@@ -38,30 +24,20 @@
     U+F900-FAFF, U+FF00-FFEF, U+20000-2A6DF;
 }
 
-/* =====================================================================
-   Design tokens (single source of truth for chrome). Mirrored in
-   src/lib/tokens.ts for the JS/SVG layer.
-   ===================================================================== */
-
 :root {
-  /* Dark-only: native scrollbars and form controls render dark. */
   color-scheme: dark;
 
-  /* Surface (dark navy ramp) */
   --color-stagewell-black: #0f1525;
   --color-stagewell-indigo: #161e35;
   --color-set-indigo: #1f2a44;
   --color-backdrop-slate: #2a3556;
 
-  /* Brand */
   --color-studio-steel-blue: #5d8fc9;
   --color-deep-set-blue: #3a64a0;
   --color-camera-highlight-blue: #7da9dc;
 
-  /* Secondary */
   --color-studio-cream: #f1ecde;
 
-  /* Text */
   --color-sodium-chalk: #e8ecf5;
   --color-rim-light-pewter: #c8d0e6;
   --color-foley-pewter: #aab3cf;
@@ -69,81 +45,57 @@
   --color-stage-mist: #6b7596;
   --color-stage-mauve: #5d6892;
 
-  /* Errors */
   --color-studio-vermillion: #cf5d5d;
   --color-error-line: #ff7b7b;
   --color-error-text: #ffb4b4;
   --color-reset-text: #ff9b9b;
-  /* Tonal whites: 04/06/10/12 are the interactive-state ladder; 08 is the
-     structural rail wash. */
   --tonal-white-04: rgba(255, 255, 255, 0.04);
   --tonal-white-06: rgba(255, 255, 255, 0.06);
   --tonal-white-08: rgba(255, 255, 255, 0.08);
   --tonal-white-10: rgba(255, 255, 255, 0.10);
   --tonal-white-12: rgba(255, 255, 255, 0.12);
 
-  /* Chalk tints (sodium-chalk alpha): hairlines, raised-surface washes, and
-     the 1px top rim-light on raised surfaces. */
   --line-soft: rgba(232, 236, 245, 0.075);
   --line-faint: rgba(232, 236, 245, 0.045);
   --rim-light: rgba(232, 236, 245, 0.06);
   --surface-panel: linear-gradient(180deg, rgba(232, 236, 245, 0.058), rgba(232, 236, 245, 0.028));
   --surface-console: linear-gradient(180deg, rgba(232, 236, 245, 0.062), rgba(232, 236, 245, 0.034));
 
-  /* Recessed wells (stagewell-black alpha): chrome that sinks into the
-     surface instead of lifting from it. */
   --well-08: rgba(15, 21, 37, 0.08);
   --well-11: rgba(15, 21, 37, 0.11);
   --well-20: rgba(15, 21, 37, 0.20);
   --well-24: rgba(15, 21, 37, 0.24);
   --well-28: rgba(15, 21, 37, 0.28);
 
-  /* Active row + brand accents */
   --row-hover-bg: rgba(232, 236, 245, 0.055);
   --row-active-bg-reset: rgba(207, 93, 93, 0.16);
   --row-active-bg-err: rgba(207, 93, 93, 0.18);
 
-  /* Errors band */
   --errors-bg: rgba(207, 93, 93, 0.08);
   --errors-border: rgba(207, 93, 93, 0.30);
 
-  /* Shadows */
   --shadow-brand-bloom: 0 6px 16px -6px rgba(93, 143, 201, 0.7);
   --shadow-scrub-thumb: 0 0 0 4px rgba(93, 143, 201, 0.35), 0 2px 6px rgba(0, 0, 0, 0.4);
   --shadow-logo:
     0 18px 34px -18px rgba(93, 143, 201, 0.75),
     0 8px 18px -14px rgba(15, 21, 37, 0.9);
 
-  /* Radii */
   --radius-hairline: 2px;
   --radius-xs: 5px;
   --radius-sm: 7px;
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
-  /* Board corner clip, tied to the lg surface radius (panel, controls);
-     shrinks on mobile so the rank-8 coordinate is not cut by the rounded
-     corner at small board sizes. */
   --board-radius: var(--radius-lg);
 
-  /* Layout */
   --artifact-width: 720px;
-  /* Width caps still shrink it on phones; desktop height tiers step it to
-     640px and 560px so the transport stays on first paint. */
   --artifact-fit-width: var(--artifact-width);
   --main-column-gap: 20px;
   --main-row-gap: 16px;
   --side-panel-width: clamp(560px, 32vw, 620px);
-  /* Narrower than the editor panel: it holds only a numbered mainline. */
   --present-pgn-width: clamp(220px, 22vw, 320px);
-  /* The cue and its track are one pair: declare both in every `:root` that
-     redefines either. Fit rule: cue × line-height + padding + 2px border ≤ track. */
   --subtitle-track-height: 64px;
   --subtitle-cue-size: 29px;
-  /* Timeline ruler geometry. Tokens because .playhead-thumb's `top` is a calc()
-     of their sum; never hand-sum it. */
-  /* Two pin lanes of --tl-lane share the pin row; the gap between them is what
-     the row leaves (2px), never a third token. */
   --tl-pin-row: 26px;
   --tl-lane: 12px;
   --tl-rail: 6px;
@@ -152,54 +104,31 @@
   --tl-pad-top: 2px;
   --tl-crown: 6px;
 
-  /* Present's floating transport: inset + height + gap. The inset is shared with
-     the bar's `bottom`. The height is measured (the bar is content-sized): 88px at
-     default `.controls` padding, the 58px ruler (its tallest child) + 2 × 14px
-     padding + 2px border, so it moves with the `--tl-*` rows. Not a `min-height`
-     on the bar — that would grow the in-flow 560px-tier transport. */
   --present-bar-inset: 28px;
   --present-bar-height: 88px;
   --present-bar-reserve: calc(
     var(--present-bar-inset) + var(--present-bar-height) + 22px
   );
-  /* Overlap between the board's bottom edge and the subtitle strip. The strip
-     rides up by this much, so the side panel — which bottom-aligns with the
-     strip — must give the same amount back. One value, two consumers. */
   --board-seam: 2px;
   --workspace-width: calc(var(--artifact-fit-width) + var(--side-panel-width) + var(--main-column-gap));
 
-  /* Motion */
   --duration-chrome: 120ms;
   --duration-state: 150ms;
   --duration-chip-reject: 650ms;
 
-  /* Chrome UI font stack (mirrored as fontUi in src/lib/tokens.ts for the
-     SVG layer, which can't read custom properties). */
   --font-ui: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  /* System CJK sans stack, read twice: as the fallback behind 'Gambit Mono CJK'
-     in --font-mono, and as the subtitle cue's CJK-first primary. A face that
-     suits only one belongs at that site, not here. */
   --font-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC',
     'Source Han Sans SC', 'Microsoft YaHei';
-  /* CJK sits between Lilex and the generics: 'Gambit Mono CJK' claims only
-     Han/kana, and `ui-monospace` carries no Han glyphs, so CJK must resolve first. */
   --font-mono: 'Lilex', 'Gambit Mono CJK', var(--font-cjk), ui-monospace, monospace;
 
-  /* Focus ring */
   --focus-ring-color: var(--color-camera-highlight-blue);
   --focus-ring-offset: 2px;
 
-  /* Three radial washes over the navy linear: a steel-blue key-light pool on the
-     board column, a warm upper-left wash, a cool lower-right wash. */
   --surface-app: radial-gradient(900px 600px at 36% 48%, rgba(93, 143, 201, 0.10) 0%, transparent 62%),
     radial-gradient(1200px 800px at 12% -10%, var(--color-set-indigo) 0%, transparent 60%),
     radial-gradient(900px 700px at 100% 110%, var(--color-backdrop-slate) 0%, transparent 60%),
     linear-gradient(180deg, var(--color-stagewell-black) 0%, var(--color-stagewell-indigo) 100%);
 }
-
-/* =====================================================================
-   Reset + base
-   ===================================================================== */
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; height: 100%; }
@@ -210,8 +139,6 @@ body {
   overflow-x: hidden;
 }
 #root { min-height: 100vh; }
-/* Every button is custom chrome: none of the UA's bevel, fill, padding, pointer
-   or control font survives. State only what differs from inherited type. */
 button {
   padding: 0;
   border: 0;
@@ -232,16 +159,10 @@ button {
   padding: 28px 36px 24px;
   display: flex; flex-direction: column; gap: 22px;
 }
-/* Centered workspace clamp for header, main, footer. Lives on .app > *
-   so it stays in one place instead of repeating on each child. */
 .app > * {
   width: min(100%, var(--workspace-width));
   margin-inline: auto;
 }
-
-/* =====================================================================
-   Header
-   ===================================================================== */
 
 .header {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -249,9 +170,6 @@ button {
 .title-block { display: flex; align-items: center; gap: 14px; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .export-board-label-compact { display: none; }
-/* Present-mode ghost buttons (header enter-present, transport PGN/Exit). They
-   share .ctrl-btn's tonal pair and hover by selector; only label type, size and
-   shape are local. */
 .present-btn,
 .present-toggle {
   position: relative;
@@ -259,22 +177,17 @@ button {
   font-weight: 700; letter-spacing: 0;
   transition: background var(--duration-state), color var(--duration-state);
 }
-/* Hit-area extension: visual stays small, hit zone reaches 44 (the convention
-   of .ctrl-btn, .speed-btn, .upload-btn). */
 .present-btn::before {
   content: '';
   position: absolute;
   inset: -5px -4px;
 }
-/* The 30px controls (present toggles, .mute-btn) need 7px a side — not 5, and
-   not .speed-btn/.view-btn's 11 — to reach the same 44. */
 .present-toggle::before,
 .mute-btn::before {
   content: '';
   position: absolute;
   inset: -7px -4px;
 }
-/* Top-right of the header, enters present mode. */
 .present-btn {
   flex: 0 0 auto;
   height: 34px; padding: 0 15px;
@@ -353,23 +266,14 @@ button {
   box-shadow: inset 0 0 0 1px var(--line-faint);
   color: var(--color-sodium-chalk);
 }
-/* Hit-area extension toward the 44px floor without breaking the tab group's
-   visual rhythm. */
 .tab-btn::before {
   content: '';
   position: absolute; inset: -2px 0;
 }
 
-/* =====================================================================
-   Layout
-   ===================================================================== */
-
 .main {
   display: grid;
   grid-template-columns: var(--artifact-fit-width) var(--side-panel-width);
-  /* Fixed rows keep playback layout stable. The subtitle row is `auto` above
-     its floor, but its height comes from `.subtitle-sizer` (the tallest cue in
-     the loaded files), so it changes when a file does, never during playback. */
   grid-template-rows: var(--artifact-fit-width) minmax(var(--subtitle-track-height), auto) auto;
   column-gap: var(--main-column-gap);
   row-gap: var(--main-row-gap);
@@ -408,10 +312,6 @@ button {
   border-color: transparent;
   background: transparent;
 }
-/* The live cue and the sizer share one cell; the sizer stacks every cue and
-   question of the loaded files in a cell of its own, hidden. The strip is thus
-   as tall as the tallest thing it will show, wrapped at this exact width, so
-   its height never changes during playback. */
 .subtitle-strip > * { grid-area: 1 / 1; }
 .subtitle-sizer {
   display: grid;
@@ -426,9 +326,6 @@ button {
   max-width: 58ch;
   margin: 0;
   font-family: var(--font-cjk), var(--font-ui);
-  /* ~3.6% of the 798px composed frame, near broadcast caption size: the cue is
-     read at delivery size. 29, not 32: the 64px track's content box is 44px, and
-     past 32.4px one line grows the track that present's bar floor is measured on. */
   font-size: var(--subtitle-cue-size);
   font-weight: 600;
   line-height: 1.36;
@@ -440,9 +337,6 @@ button {
   text-rendering: optimizeLegibility;
   text-shadow: 0 1px 2px rgba(15, 21, 37, 0.42);
 }
-/* The `ask` card borrows the cue's type and the strip's reserved height, so it
-   never resizes the track. The ring is sized in em (1.36em = the cue's line
-   box). `--ask-ink` is set inline from `markerColors.ask`. */
 .subtitle-strip.is-ask {
   border-color: color-mix(in srgb, var(--ask-ink) 45%, transparent);
 }
@@ -470,7 +364,6 @@ button {
   inset: 0;
   width: 100%;
   height: 100%;
-  /* Start the unspent arc at twelve o'clock, like a clock face. */
   transform: rotate(-90deg);
 }
 .ask-ring circle {
@@ -490,9 +383,6 @@ button {
   line-height: 1;
   color: var(--ask-ink);
 }
-/* =====================================================================
-   Controls strip (transport)
-   ===================================================================== */
 
 .controls {
   grid-column: 1 / -1;
@@ -508,9 +398,6 @@ button {
   backdrop-filter: blur(6px);
   box-shadow: inset 0 1px 0 var(--rim-light);
 }
-/* Each console child names its cell once, here; tiers redraw only the map. Every
-   map must name every cell (present's only in present mode), or a child
-   auto-places onto the timeline. The suite checks it. */
 .controls > .play-btn { grid-area: play; }
 .controls > .ctrl-btn { grid-area: rewind; }
 .controls > .time-readout { grid-area: time; }
@@ -534,8 +421,6 @@ button {
 .play-btn:active { transform: scale(0.96); }
 
 .ctrl-btn { width: 36px; height: 36px; }
-/* The quiet secondary-control pair: 6% white idle, 12% on hover, pewter ink
-   brightening to chalk. Shared with present mode's ghost buttons. */
 .ctrl-btn,
 .present-btn,
 .present-toggle {
@@ -545,7 +430,6 @@ button {
 .ctrl-btn:hover,
 .present-btn:hover,
 .present-toggle:hover { background: var(--tonal-white-12); color: var(--color-sodium-chalk); }
-/* Hit-area extension: visual stays 36, hit zone reaches 44. */
 .ctrl-btn::before {
   content: '';
   position: absolute;
@@ -557,16 +441,10 @@ button {
   font-size: 12.5px; font-weight: 600;
   color: var(--color-rim-light-pewter);
   display: inline-flex; align-items: baseline; gap: 3px;
-  /* Sized for `mm:ss.t / mm:ss.t` — a tenths-of-a-second clock so
-     sub-second event spacing is visible during playback. */
   min-width: 118px;
   height: 24px;
   padding: 0 2px;
 }
-/* The current time is click-to-edit, like a Moves time chip. Button and input
-   share one 3px bleed (negative margin, matching padding), and the input is
-   sized in `ch` to the text it replaces with the text's own line height, so
-   opening it never moves the separator or total. */
 .t-now {
   position: relative;
   margin: 0 -3px; padding: 0 3px;
@@ -576,7 +454,6 @@ button {
 }
 button.t-now:hover,
 button.t-now:focus-visible { background: var(--tonal-white-10); }
-/* Hit-area extension to the 24px floor (WCAG 2.5.8). */
 .t-now::before {
   content: '';
   position: absolute;
@@ -592,20 +469,10 @@ input.t-now {
 .t-sep { color: var(--color-stage-mauve); opacity: 0.72; }
 .t-tot { color: var(--color-rim-light-pewter); opacity: 0.68; }
 
-/* Timeline ruler. `.timeline` is the viewport and the console's grid cell;
-   `.timeline-track` is the ruler itself, `--tl-zoom` viewports wide. At fit
-   the viewport does not scroll or clip, so the ruler draws as if there were
-   no viewport. */
 .timeline {
   position: relative;
   min-width: 0;
 }
-/* Zoomed, the viewport scrolls the track. It bleeds past its cell (padding
-   with an equal negative margin, so the cell keeps its size) by what the
-   track draws outside itself: the playhead crown and the upper lane's hit
-   boxes above, half a thumb at either end, the scrub input's 2px below. The
-   scrollbar is hidden so the ruler keeps its height; an edge fades while the
-   track continues past it (`data-more-*`, set by BoardColumn). */
 .timeline[data-zoomed] {
   --tl-bleed-top: 9px;
   --tl-fade-start: 0px;
@@ -627,8 +494,6 @@ input.t-now {
 .timeline[data-zoomed]::-webkit-scrollbar { display: none; }
 .timeline[data-more-start] { --tl-fade-start: 24px; }
 .timeline[data-more-end] { --tl-fade-end: 24px; }
-/* Three rows: marker pins (two lanes), the rail with fill + playhead, and
-   tick labels. The playhead line crosses all three. */
 .timeline-track {
   position: relative;
   display: grid;
@@ -643,11 +508,6 @@ input.t-now {
   position: relative;
   width: 100%;
   height: 100%;
-  /* Pins ride above the transparent scrub input (z-index 4) so clicking a
-     pin seeks its exact event instead of raw-scrubbing just before it. The
-     layer itself passes clicks through; only the pins (and their extended
-     hit areas) capture, and BoardColumn re-aims a press at the pin nearest in
-     x within the hit pin's lane. */
   z-index: 5;
   pointer-events: none;
 }
@@ -655,8 +515,6 @@ input.t-now {
 .timeline-rail {
   position: relative;
   width: 100%;
-  /* Rows are centered, not stretched, and this and the tick row hold only absolute
-     children, so each restates its row height — same token the thumb's calc() uses. */
   height: var(--tl-rail);
   background: var(--tonal-white-08);
   border-radius: var(--radius-pill);
@@ -674,7 +532,6 @@ input.t-now {
   width: 100%;
   height: var(--tl-tick-row);
   font-family: var(--font-mono);
-  /* Label-tier floor: 10.5px is the system's smallest type. */
   font-size: 10.5px;
   font-weight: 500;
   color: var(--color-foley-slate);
@@ -698,9 +555,6 @@ input.t-now {
   transform: translateX(-50%);
 }
 
-/* Playhead spans the full timeline height plus a crown above it (`--tl-crown`).
-   Keeps the round thumb on the rail center but adds the vertical strand that
-   ties pin to tick. */
 .playhead {
   position: absolute;
   top: calc(-1 * var(--tl-crown));
@@ -718,8 +572,6 @@ input.t-now {
 }
 .playhead-thumb {
   position: absolute;
-  /* The rail center, measured from the playhead's own top: a calc() of the ruler
-     tokens, never a hand-summed length. */
   top: calc(
     var(--tl-crown) + var(--tl-pad-top) + var(--tl-pin-row) + var(--tl-row-gap)
       + var(--tl-rail) / 2
@@ -734,14 +586,8 @@ input.t-now {
   box-shadow: var(--shadow-scrub-thumb);
 }
 
-/* Markers are buttons in the pin row's two lanes (`data-lane`, from
-   `markerLanes`): the lower lane sits on the rail, the upper lane above it.
-   Each pin fills its lane, 5 × --tl-lane (5×12), so its form reads at small
-   recording resolution; ::before extends the hit area. */
 .marker {
   position: absolute;
-  /* The centering translate lives here only; hover growth flips the
-     --marker-grow factor (a transform scale, never a height animation). */
   transform: translateX(-50%) scaleY(var(--marker-grow, 1));
   width: 5px;
   height: var(--tl-lane);
@@ -754,24 +600,14 @@ input.t-now {
 }
 .marker[data-lane='upper'] { top: 0; }
 .marker[data-lane='lower'] { bottom: 0; }
-/* Kind is never color alone: annotation pins (hl / arrow / clear) read as
-   capsules, structural breaks (rs / st / fen) and script errors read as
-   pointed pennants, moves and br/ml stay square-cut. Decodable in grayscale. */
 .marker[data-form='capsule'] {
   border-radius: var(--radius-pill);
 }
-/* `cl` hollows to match its seek dot and to separate it from `mind`/`reveal`,
-   which share its grey. Inset ring, not `border`, so the 5×12 box and its
-   ::before hit target stay unchanged. */
 .marker[data-form='hollow'] {
   border-radius: var(--radius-pill);
   background: transparent;
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
-/* `rp` is the fourth form: two stacked segments, so a replay never reads as a
-   move's blue square cut. Background layers, not clip-path, which would also
-   clip the ::before hit target. Segments of 35%, so the 12px pin keeps a 3.6px
-   gap that survives a 480p downscale. */
 .marker[data-form='stack'] {
   border-radius: 0;
   background:
@@ -780,16 +616,11 @@ input.t-now {
 }
 .marker[data-form='pennant'] {
   border-radius: 0;
-  /* Paint the pennant without clipping the button: clip-path would also clip
-     ::before, collapsing the hit target back to the bare pin. The point takes
-     35% (4.2px) of the 12px pin, so it never thins to a 1px detail. */
   background:
     linear-gradient(to bottom right, transparent 48%, currentColor 52%) top left / 50% 35% no-repeat,
     linear-gradient(to bottom left, transparent 48%, currentColor 52%) top right / 50% 35% no-repeat,
     linear-gradient(currentColor, currentColor) bottom / 100% 65% no-repeat;
 }
-/* Lower lane only: a hairline tail drops from the pin through the row gap to
-   the rail. Upper-lane marks float untethered, so the lanes read as two rows. */
 .marker[data-lane='lower']::after {
   content: '';
   position: absolute;
@@ -801,23 +632,13 @@ input.t-now {
   background: currentColor;
   opacity: 0.45;
 }
-/* Hit boxes run 10px past each side of the 5px pin (25px wide), which bounds
-   the snap distance at 12.5px from a pin center: past it, a press falls
-   through to the scrub input. Where neighbours' boxes overlap, BoardColumn
-   picks the nearest pin in the lane, never the DOM-last box. Each lane owns
-   its half of the 2px lane gap (the 1px bottom/top insets). The counter-scale
-   about the pin center keeps the box fixed while the pin grows, so an aimed
-   pin never reaches into the other lane or onto the thumb. */
 .marker::before {
   content: '';
   position: absolute;
   transform-origin: 50% calc(100% - 1px - var(--tl-lane) / 2);
   transform: scaleY(calc(1 / var(--marker-grow, 1)));
 }
-/* Rises into the crown's air: 25×24, the WCAG 2.5.8 floor. */
 .marker[data-lane='upper']::before { inset: -11px -10px -1px; }
-/* Stops at the scrub thumb's top edge (14px on the 6px rail, overhanging it by
-   4px), so the pin yields to the scrubber: 25×14. */
 .marker[data-lane='lower']::before { inset: -1px -10px -1px; }
 .marker[data-aim], .marker:focus-visible {
   opacity: 1;
@@ -834,17 +655,11 @@ input.t-now {
   margin: 0;
   z-index: 4;
 }
-/* The input is opacity-0, so its own focus ring is invisible (opacity applies
-   to the outline too). Keyboard focus must show on the painted chrome: ring
-   the playhead thumb instead. */
 .timeline:has(.scrub-input:focus-visible) .playhead-thumb {
   outline: 2px solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
 }
 
-/* `.transport-prefs` names the `prefs` cell for rate and move sound; `.speed-group`
-   must not, or a second bare child would auto-place into whatever cell a tier
-   leaves free. */
 .transport-prefs {
   display: flex; align-items: center; gap: 8px;
   flex: 0 0 auto;
@@ -865,8 +680,6 @@ input.t-now {
   font-size: 11.5px; font-weight: 600;
   transition: color var(--duration-state), background var(--duration-state);
 }
-/* Move sound on/off, beside the rate selector. Sans, not mono: `SFX` is a chrome
-   word, `0.5×` a numeric. Geometry is the compact toggle's (30px, sm radius). */
 .mute-btn {
   position: relative;
   color: var(--color-foley-slate);
@@ -877,17 +690,12 @@ input.t-now {
   text-transform: uppercase;
   transition: color var(--duration-state), background var(--duration-state);
 }
-/* Segmented-control states, shared by .speed-btn, .view-btn and .mute-btn. The
-   sound toggle uses this pair, not `.present-toggle`'s steel-blue pressed fill
-   (2.85:1), so its 11px label stays above 4.5:1. */
 .speed-btn:hover,
 .view-btn:hover,
 .mute-btn:hover { color: var(--color-sodium-chalk); }
 .speed-btn[aria-pressed='true'],
 .view-btn[aria-pressed='true'],
 .mute-btn[aria-pressed='true'] { background: var(--tonal-white-12); color: var(--color-sodium-chalk); }
-/* Hit-area extension: visual ~28×22, hit zone 44 tall. Shared with the view
-   toggle, like the hover/pressed states. */
 .speed-btn::before,
 .view-btn::before {
   content: '';
@@ -895,12 +703,6 @@ input.t-now {
   inset: -11px -6px;
 }
 
-/* =====================================================================
-   Side panel
-   ===================================================================== */
-
-/* Side-panel surface, shared with present mode's move list. Both span the board
-   + subtitle rows, so the panel bottom lines up with the subtitle strip's. */
 .side-col,
 .present-moves {
   grid-column: 2;
@@ -911,22 +713,14 @@ input.t-now {
   border-radius: var(--radius-lg);
   overflow: hidden;
   min-height: 0;
-  /* The panel's height must come from the spanned board rows, never push
-     them — without size containment the unscrolled event list inflates the
-     subtitle row's auto maximum. */
   contain: size;
   display: flex; flex-direction: column;
   box-shadow: inset 0 1px 0 var(--rim-light);
 }
 .side-col {
-  /* The strip is pulled up by --board-seam, ending that much above its grid
-     track; give the same back here so the two bottom edges stay flush. */
   margin-bottom: var(--board-seam);
   backdrop-filter: blur(8px);
 }
-/* From the two-column floor up to 1380px — the last width that seats a 560px
-   panel (1380 − 72 padding − 740 board and gap = 568) — the panel fills what the
-   board leaves and the workspace clamp releases. The board keeps its track. */
 @media (min-width: 1241px) and (max-width: 1380px) {
   :root { --workspace-width: 100%; }
   .main {
@@ -938,8 +732,6 @@ input.t-now {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
   }
-  /* board-col children become flex items here, so their desktop grid
-     placement is inert; only .side-col stays a grid item and needs resets. */
   .board-col {
     display: flex;
     flex-direction: column;
@@ -949,7 +741,6 @@ input.t-now {
   .side-col {
     grid-column: auto;
     grid-row: auto;
-    /* No subtitle row to bottom-align with when stacked. */
     margin-bottom: 0;
     height: min(720px, calc(100dvh - 80px));
   }
@@ -966,12 +757,8 @@ input.t-now {
   justify-content: space-between;
   gap: 12px;
 }
-/* `margin` whole, so the UA paragraph margin can't pad the header's bottom. */
 .panel-hint { font-size: 11.5px; color: var(--color-foley-slate); margin: 4px 0 0; font-family: var(--font-mono); }
 .nowrap { white-space: nowrap; }
-/* Text-view syntax names explain themselves (SyntaxHint.tsx). The dotted
-   underline in the hint's own ink is the cue; the active name lifts to chalk.
-   Inline targets in a line of text, so exempt from the 24px hit floor. */
 .syntax-token {
   color: inherit;
   text-decoration: underline dotted;
@@ -981,9 +768,6 @@ input.t-now {
 }
 .syntax-token:hover,
 .syntax-token[data-active] { color: var(--color-sodium-chalk); }
-/* Reserved lines, clamped, so a long entry never moves the editor below. The
-   count is the longest catalogue entry at the panel's width: two on desktop,
-   three and four on phones (set in the 600px and 380px blocks). */
 .syntax-detail {
   --syntax-detail-lines: 2;
   line-height: 1.5;
@@ -994,7 +778,6 @@ input.t-now {
   -webkit-line-clamp: var(--syntax-detail-lines);
   line-clamp: var(--syntax-detail-lines);
 }
-/* Narration section has no textarea; the hint carries the section body. */
 .narration-hint { margin: 0; padding: 0 18px 12px; }
 .editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .fen-field {
@@ -1060,10 +843,7 @@ input.t-now {
   border-top: 1px solid var(--line-faint);
   background: var(--well-08);
 }
-/* Setup page: the orientation row's bottom border separates these sections. */
 .orientation-field + .subtitle-editor { border-top: 0; }
-/* Setup page: the subtitle editor takes the free column space; the narration
-   section below stays compact. */
 .subtitle-editor.grow {
   flex: 1;
   min-height: 0;
@@ -1078,8 +858,6 @@ input.t-now {
   justify-content: space-between;
   gap: 12px;
 }
-/* The panel's field-label tier: one recipe for all three, which render a row
-   apart on the Setup page. */
 .fen-field label,
 .orientation-label,
 .subtitle-editor-head label,
@@ -1097,16 +875,12 @@ input.t-now {
   gap: 8px;
   min-width: 0;
 }
-/* Script header: the view toggle anchors left and the Import / Export pair
-   right (Import leads it), so the transient Undo grows into the gap instead of
-   moving the toggle. */
 .panel-title-row > .subtitle-actions {
   flex: 1;
 }
 .panel-title-row .import-btn {
   margin-left: auto;
 }
-/* Import-row metadata type (filename, narration length). */
 .subtitle-file,
 .narration-duration {
   white-space: nowrap;
@@ -1119,8 +893,6 @@ input.t-now {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Narration length rides next to the (truncatable) filename but never
-   truncates itself. */
 .narration-duration { flex: 0 0 auto; }
 .upload-btn {
   position: relative;
@@ -1140,7 +912,6 @@ input.t-now {
 .upload-btn:enabled:hover {
   background: var(--tonal-white-12);
 }
-/* Export with nothing to export: the filename tier's ink, no hover. */
 .upload-btn:disabled {
   cursor: default;
   color: var(--color-foley-slate);
@@ -1158,16 +929,6 @@ input.t-now {
   min-height: 92px;
 }
 
-/* =====================================================================
-   Insert menu: the inserter, and the Moves view's syntax reference (Text has
-   the hint line). It docks at the bottom of the Moves view and expands upward
-   in flow, so no ancestor's overflow can clip it. Type starts at 12.5px: these
-   rows are read as prose.
-   ===================================================================== */
-/* Takes what the editor can spare: everything but 160px, which holds the
-   header (~78px in Moves) and about two move rows. The dock shrinks (with the
-   panel inside it) rather than overflow the side column, and the panel scrolls
-   what it cannot show. */
 .insert-dock {
   flex: 0 1 auto;
   min-height: 0;
@@ -1182,8 +943,6 @@ input.t-now {
   align-items: center;
   gap: 9px;
   width: 100%;
-  /* 44px so the one affordance that teaches the language isn't the smallest
-     target in the panel. */
   min-height: 44px;
   padding: 0 18px;
   color: var(--color-foley-slate);
@@ -1194,8 +953,6 @@ input.t-now {
 }
 .insert-trigger:hover { background: var(--tonal-white-04); color: var(--color-sodium-chalk); }
 .insert-trigger[aria-expanded='true'] { color: var(--color-sodium-chalk); }
-/* Glyph size, not a type-ramp step: the `+` is an icon sized to the 44px
-   trigger (same exemption as .pgn-x's `×`). */
 .insert-plus {
   font-family: var(--font-mono);
   font-size: 14px;
@@ -1219,9 +976,6 @@ input.t-now {
   background: var(--tonal-white-04);
   animation: insert-panel-in var(--duration-state) ease-out;
 }
-/* The scroller. While rows remain below (`data-more`, set by InsertMenu), its
-   foot fades into the surface behind it; at scroll end the fade is gone. The
-   bottom scroll padding keeps a keyboard-focused row clear of the fade. */
 .insert-scroll {
   --insert-fade: 32px;
   min-height: 0;
@@ -1231,8 +985,6 @@ input.t-now {
 .insert-scroll[data-more] {
   mask-image: linear-gradient(to bottom, black calc(100% - var(--insert-fade)), transparent);
 }
-/* Opacity and transform only — the project's motion rule bans animating
-   layout properties, and the panel's arrival changes the list's height. */
 @keyframes insert-panel-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
@@ -1244,10 +996,6 @@ input.t-now {
   font-size: 11.5px;
   color: var(--color-foley-slate);
 }
-/* The row's columns, named once: a reference row's `via` line indents to the
-   hint column by the same numbers the grid is built from. Token column sized
-   to the longest syntax example the catalogue carries, so a reference row
-   never wraps its own name. */
 .insert-list {
   --insert-pad: 10px;
   --insert-dot: 8px;
@@ -1270,8 +1018,6 @@ input.t-now {
 }
 button.insert-item:hover { background: var(--tonal-white-08); }
 .insert-item--static { cursor: default; }
-/* On the hint's first line, so a two-line row keeps dot and token together:
-   half of what the 12.5px × 1.45 line leaves around the 6px dot. */
 .insert-dot {
   width: 6px; height: 6px;
   border-radius: 50%;
@@ -1289,8 +1035,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   color: var(--color-foley-slate);
   text-wrap: pretty;
 }
-/* The three gesture-authored kinds and `fen` are listed for discovery, not
-   for clicking: they read at reduced strength and carry their real route. */
 .insert-row--ref .insert-token,
 .insert-row--ref .insert-hint { color: var(--color-rim-light-pewter); }
 .insert-row--ref .insert-dot { opacity: 0.55; }
@@ -1302,9 +1046,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   color: var(--color-studio-steel-blue);
 }
 
-/* Collapsed to ERRORS_COLLAPSED_ROWS (SidePanel.tsx) so the band sizes itself
-   instead of nesting a scroll region in the scrolling panel. Expanded, it still
-   needs a ceiling. */
 .errors {
   border-top: 1px solid var(--errors-border);
   background: var(--errors-bg);
@@ -1323,8 +1064,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* Caption tier, not a 12px step of its own: working-surface prose. */
-/* The line-height sets the row pitch the jump tag's hit target fills. */
 .err-row {
   display: flex; gap: 10px;
   padding: 4px 18px;
@@ -1334,10 +1073,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 .err-line {
   color: var(--color-error-line); font-weight: 700; min-width: 28px;
 }
-/* A line-addressed tag jumps to its source line, so it reads as a link: the
-   errors toggle's underline, the row's lighter tint on hover. Its target
-   grows to the row pitch (11.5 × 1.4 + 2 × 4 = 24.1px) and no further, so
-   neighbouring tags never overlap. */
 .err-jump {
   position: relative;
   flex: 0 0 auto;
@@ -1355,15 +1090,9 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 
 .event-list { flex: 1; overflow-y: auto; padding: 8px 8px 16px; }
-/* PGN move list: numbered mainline rows, variations as inset blocks, non-move
-   events as a kind-colored dot plus a short label. Reached events read full
-   strength; unreached ones dim. */
 .pgn-rows { display: flex; flex-direction: column; }
-/* A cell whose marks wrap grows the row downward only: number, White and
-   Black keep their first lines level, each centered in the first --pgn-line. */
 .pgn-row {
   --pgn-line: 30px;
-  /* What the line leaves above and below the 23px move pill. */
   --pgn-pad: 3.5px;
   display: grid;
   grid-template-columns: 30px 1fr 1fr;
@@ -1380,8 +1109,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .pgn-cell {
   display: flex; align-items: center; align-content: flex-start;
-  /* 8px between tokens against ~5px inside one, so each event's label and
-     time read as a unit. */
   flex-wrap: wrap; gap: 1px 8px;
   min-width: 0; padding: var(--pgn-pad) 6px var(--pgn-pad) 4px;
 }
@@ -1390,9 +1117,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   line-height: calc(var(--pgn-line) - 2 * var(--pgn-pad));
   color: var(--color-foley-slate); padding-left: 11px;
 }
-/* Move-cell ink, shared with present mode's read-only list. .present-mv is a
-   span, so it never picks up the global button reset's pointer — which would
-   promise a click that does nothing. */
 .pgn-mv,
 .present-mv {
   font-family: var(--font-mono);
@@ -1406,8 +1130,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   padding: 3px 7px;
   transition: background var(--duration-chrome), color var(--duration-chrome);
 }
-/* Hit-area extension to the 24px floor (WCAG 2.5.8). The visible pill keeps
-   its 3px padding so row rhythm is unchanged; only the target grows. */
 .pgn-mv::before,
 .pgn-var-mv::before {
   content: '';
@@ -1416,17 +1138,12 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .pgn-mv.past,
 .present-mv.past { color: var(--color-rim-light-pewter); }
-/* A line the snapshot builder rejected (illegal SAN, bad FEN, resource cap) is
-   flagged inline too: vermillion ink plus a wavy strand. */
 .pgn-mv.has-error,
 .pgn-var-mv.has-error {
   color: var(--color-error-text);
   text-decoration: underline wavy rgba(207, 93, 93, 0.8) 1px;
   text-underline-offset: 3px;
 }
-/* The hover and current-pill states are shared with variation moves so the
-   signature current-position style can't drift; the read-only present list
-   joins the current pill (and .past above), but has no hover. */
 .pgn-mv:hover,
 .pgn-var-mv:hover { background: var(--row-hover-bg); color: var(--color-sodium-chalk); }
 .pgn-var-mv.past { color: var(--color-foley-pewter); }
@@ -1436,20 +1153,10 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   background: var(--color-deep-set-blue);
   color: var(--color-sodium-chalk);
 }
-/* Move-quality marks: weight only. Color arrives inline from
-   `annotationMarkColors`, so the hexes live in one table. */
 .pgn-annot { font-weight: 700; }
-/* Non-move events: one seek button holding a kind-colored dot (same
-   vocabulary as the timeline pins) and the event's argument (`markLabel`).
-   The label sits under the move SAN in the Caption scale, 11.5px/500:
-   foley-pewter before the playhead reaches it, rim-light-pewter after (both
-   hold 4.5:1 on the variation inset; foley-slate does not). The dot carries
-   the dim; the current event takes a quiet pill and rings its dot, so the
-   Five Meanings hue stays legible. */
 .pgn-seek {
   position: relative;
   display: inline-flex; align-items: center; gap: 2px;
-  /* Shrinks (label truncates) when alone on a line narrower than itself. */
   flex: 0 1 auto; min-width: 0;
   height: 16px; padding: 0 4px 0 1px;
   border-radius: var(--radius-xs);
@@ -1458,7 +1165,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   color: var(--color-foley-pewter);
   transition: background var(--duration-chrome), color var(--duration-chrome);
 }
-/* Hit-area extension to the 24px floor: 16 + 4 + 4. */
 .pgn-seek::before {
   content: '';
   position: absolute;
@@ -1467,7 +1173,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 .pgn-seek.past { color: var(--color-rim-light-pewter); }
 .pgn-seek:hover { background: var(--row-hover-bg); color: var(--color-sodium-chalk); }
 .pgn-seek.current { background: var(--tonal-white-10); color: var(--color-sodium-chalk); }
-/* An ask's question is the long one; every label stops at the same cap. */
 .pgn-label {
   min-width: 0; max-width: 18ch;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1486,8 +1191,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   background: currentColor;
 }
 .pgn-seek.current .pgn-dot::before { box-shadow: 0 0 0 1.5px currentColor; }
-/* Kind is never color alone (same doctrine as the timeline pins): highlight
-   dots square off, arrow dots point, clear dots hollow to a ring. */
 .pgn-dot[data-kind='highlight']::before,
 .pgn-dot[data-kind='replay']::before { border-radius: 1.5px; }
 .pgn-dot[data-kind='arrow']::before {
@@ -1532,8 +1235,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .pgn-ret:hover { opacity: 1; background: var(--row-hover-bg); color: var(--color-sodium-chalk); }
 .pgn-ret.current { opacity: 1; background: var(--tonal-white-10); color: var(--color-sodium-chalk); }
-/* Structural resets (rs / st / fen) as full-width vermillion section breaks;
-   numbering restarts beneath them. Error rows share the same full-width box. */
 .pgn-divider,
 .pgn-error {
   display: flex; gap: 8px; width: 100%;
@@ -1561,23 +1262,16 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .pgn-divider.current { background: var(--row-active-bg-reset); }
 .pgn-error.current { background: var(--row-active-bg-err); }
-/* Annotations with no move to attach to (script preamble). Wraps like a move
-   cell, so a long run never pushes the panel sideways on a phone. */
 .pgn-marks {
   display: flex; align-items: center; flex-wrap: wrap; gap: 1px 8px;
   min-height: 24px; padding: 2px 6px 2px 30px;
 }
-/* Seek buttons inside divider / error wrappers (the wrapper also hosts the time
-   chip and delete ×, so it can't be a button). Only alignment differs from the
-   global button reset. */
 .pgn-divider-seek,
 .pgn-err-seek {
   display: flex; min-width: 0; flex: 1; text-align: left;
 }
 .pgn-divider-seek { align-items: center; }
 .pgn-err-seek { align-items: baseline; gap: 10px; }
-/* Script-panel view toggle: Moves (structured) / Text (fallback). Mirrors
-   the speed-group segmented pattern. */
 .view-toggle {
   display: inline-flex; gap: 2px; padding: 3px;
   border-radius: var(--radius-pill); background: var(--tonal-white-06);
@@ -1590,44 +1284,20 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   color: var(--color-foley-slate);
   transition: background var(--duration-chrome), color var(--duration-chrome);
 }
-/* Hit-area extension lives with .speed-btn::before (shared segmented pattern). */
-/* Hover/pressed states live with .speed-btn (shared segmented pattern). */
-/* Editable PGN view: every event pairs with a click-to-edit time chip and a
-   hover-revealed delete ×; a variation block deletes as a whole via its own
-   × at the end of the flow. */
-/* One unbreakable group (element + chip): inline-flex never wraps inside, so
-   a line break only ever falls between tokens. */
 .pgn-tok { display: inline-flex; align-items: center; gap: 1px; min-width: 0; position: relative; }
-/* A mark token has no text baseline of its own; centering every token on the
-   line keeps its dot and chip level with the moves' chips. The margin stands
-   in for the cells' gap: a resting chip has no pill to end its token. */
 .pgn-var > .pgn-tok { vertical-align: middle; margin-right: 6px; }
-/* Timestamps rest as quiet text so the event leads; the pill (same padding,
-   so the box never changes size) appears on token hover, chip hover, and
-   focus-visible, and the input takes over while editing. margin-left: auto
-   keeps the chip pushed to the right edge inside full-width rows (dividers). */
 .pgn-time-edit {
   position: relative;
   margin-left: auto; flex: 0 0 auto;
   font-family: var(--font-mono);
-  /* Label-tier floor: 10.5px is the smallest type in the system. */
   font-size: 10.5px; color: var(--color-foley-slate);
-  /* Not the row's: a variation's 1.9 would grow the pill past its metadata
-     size. */
   line-height: normal;
   background: transparent;
   padding: 1px 4px; border-radius: var(--radius-pill);
   transition: background var(--duration-chrome), color var(--duration-chrome);
 }
-/* :where() keeps this under the chip's own :hover / :focus-visible pill. */
 :where(.pgn-tok:hover) > .pgn-time-edit { background: var(--tonal-white-06); }
-/* No resting opacity fade: on a variation's tonal-white-04 inset it drops the
-   chips under 4.5:1. The quiet comes from the token and the 10.5px size.
-   foley-slate itself is 4.0:1 on that inset, so chips inside it step up one
-   ink (5.6:1), matching what slate holds on the panel. */
 .pgn-var .pgn-time-edit { color: var(--color-foley-pewter); }
-/* Hit-area extension to the 24px floor (WCAG 2.5.8); visual pill stays tiny
-   so timestamps keep reading as metadata. */
 .pgn-time-edit::before {
   content: '';
   position: absolute;
@@ -1635,9 +1305,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .pgn-time-edit:hover,
 .pgn-time-edit:focus-visible { background: var(--tonal-white-10); color: var(--color-sodium-chalk); }
-/* Rejected edit feedback: a vermillion fade on the chip instead of a silent
-   revert. Pure color crossfade (no movement), so it stays under reduced
-   motion; the class clears on animationend. */
 .chip-rejected {
   animation: chip-reject var(--duration-chip-reject) ease-out;
 }
@@ -1658,27 +1325,18 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   position: relative;
   flex: 0 0 auto;
   width: 16px; height: 16px; border-radius: var(--radius-xs);
-  /* Glyph size, not a type-ramp step — the `×` is an icon (see .insert-plus),
-     drawn in the UA control face. */
   font-family: revert;
   color: var(--color-foley-slate); font-size: 12px; line-height: 1;
   opacity: 0;
-  /* A hidden destructive control must not be a click target: while invisible
-     it is also click-through, so its (extended) hit zone can never swallow a
-     press meant for the move next to it. Reveal restores both. */
   pointer-events: none;
   transition: opacity var(--duration-chrome), color var(--duration-chrome), background var(--duration-chrome);
 }
-/* Hit-area extension to the 24px floor once revealed. */
 .pgn-x::before {
   content: '';
   position: absolute;
   inset: -5px;
 }
 .pgn-x:hover { color: var(--color-studio-vermillion); background: var(--tonal-white-10); }
-/* Inside tokens and variation blocks the × floats as a corner badge on
-   hover instead of reserving inline space — the resting layout stays as
-   compact as the read-only view. Dividers/errors keep it in flow (roomy). */
 .pgn-tok > .pgn-x,
 .pgn-var > .pgn-x {
   position: absolute; z-index: 2;
@@ -1698,8 +1356,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 .pgn-divider:hover .pgn-x,
 .pgn-error:hover .pgn-x,
 .pgn-var:hover > .pgn-x { opacity: 1; pointer-events: auto; }
-/* Keyboard focus must reveal the destructive control the same way hover
-   does — opacity: 0 would otherwise hide the focused button outline too. */
 .pgn-x:focus-visible {
   opacity: 1;
   pointer-events: auto;
@@ -1717,7 +1373,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   font-size: 11.5px;
   font-family: var(--font-mono);
   padding-top: 4px;
-  /* Shortcut entries are nowrap units (App.tsx); a wrap balances the lines. */
   text-wrap: balance;
 }
 .footer a {
@@ -1741,13 +1396,9 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 @media (max-height: 920px) {
   :root {
     --main-row-gap: 12px;
-    /* Track floor = the base cue's height: 29 × 1.36 + 15px padding (7/8 here)
-       + 2px border = 56.44. */
     --subtitle-track-height: 57px;
     --subtitle-cue-size: 29px;
   }
-  /* The render frame's track follows this tier's padding too. Doubled class:
-     the base `.app--render` pair is declared later in the sheet. */
   .app.app--render { --subtitle-track-height: 57px; }
 
   .app {
@@ -1766,11 +1417,8 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   }
 }
 
-/* Short laptops tighten chrome without changing the recording artifact. */
 @media (max-height: 840px) {
   :root {
-    /* No subtitle override: the track floor here is the cue's own height, and
-       this band is inside `max-height: 920px`, which already sets the pair. */
     --main-row-gap: 10px;
   }
 
@@ -1788,24 +1436,13 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   }
 }
 
-/* The frame steps down with viewport height so the transport sits on first
-   paint without scrolling: 720px where board + cue + console fit (1000px tall
-   and up), 640px below that, 560px on short laptops. Each is an authored size,
-   never a viewport formula, and the page still scrolls rather than shrink
-   further. Thresholds are measured against the composed column, so
-   retune them when chrome height changes.
-   Declared after the taller height tiers they overlap, and 640 before 560:
-   media queries add no specificity, so source order wins. */
 @media (min-width: 1081px) and (max-height: 999px) {
   :root {
     --artifact-fit-width: 640px;
-    /* The cue scales with the artifact (≈640/720 of the base):
-       26 × 1.36 + 16 + 2 = 53.4. */
     --subtitle-track-height: 54px;
     --subtitle-cue-size: 26px;
   }
 
-  /* Present's in-flow bar is as wide as the frame; below 720 it tightens. */
   .app--present .controls {
     padding: 10px 12px;
   }
@@ -1820,18 +1457,10 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 @media (min-width: 1081px) and (max-height: 887px) {
   :root {
     --artifact-fit-width: 560px;
-    /* The cue scales with the artifact (≈560/720 of the base), rounded so one line
-       fits this tier's track: 22 × 1.36 + 15 + 2 = 46.9. */
     --subtitle-track-height: 48px;
     --subtitle-cue-size: 22px;
   }
 }
-
-/* =====================================================================
-   Board surface: one ambient floor shadow; pieces
-   carry a drop shadow that deepens while sliding. CSS, not JS tokens: the PNG
-   export inlines computed styles.
-   ===================================================================== */
 
 .board {
   box-shadow:
@@ -1848,20 +1477,12 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 }
 .piece.is-moving { filter: drop-shadow(0 6px 5px rgba(15, 21, 37, 0.28)); }
 
-/* =====================================================================
-   Animations
-   ===================================================================== */
-
 .capture-flash {
   opacity: var(--capture-opacity, 0);
   transform: scale(var(--capture-scale, 1));
   transform-origin: center;
 }
 
-/* =====================================================================
-   Mobile reflow (≤600px): the 5-column controls strip stops fitting, so the
-   timeline drops to its own full-width row. App padding tightens.
-   ===================================================================== */
 @media (max-width: 600px) {
   :root {
     --subtitle-track-height: 58px;
@@ -1870,8 +1491,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   }
   .syntax-detail { --syntax-detail-lines: 3; }
 
-  /* No SRT loaded: drop the empty subtitle track. With cues the track stays
-     reserved so playback never shifts layout. */
   .subtitle-strip.no-track { display: none; }
 
   .app { padding: 16px 16px 20px; gap: 16px; }
@@ -1887,9 +1506,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 
   .main { gap: 18px; }
 
-  /* Toggle, filename, Undo, Import and Export overflow one ~305px row, so the
-     script header takes two: toggle and filename over the file actions. Every
-     control has a fixed cell, so Undo still never moves a neighbour. */
   .panel-title-row > .subtitle-actions {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1909,8 +1525,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
     line-height: 1.34;
   }
 
-  /* Three rows: transport + readout, timeline, speed. One row collapses the
-     readout below its natural width and overlaps the speed group. */
   .controls {
     grid-template-columns: auto auto 1fr;
     grid-template-areas:
@@ -1925,72 +1539,37 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   .controls .transport-prefs { justify-self: center; }
 }
 
-/* =====================================================================
-   Present mode: editing chrome hides, the board centers, the transport floats
-   and fades while playback runs and the pointer idles. A view layer only — the
-   board is still determined by script + FEN + time.
-   ===================================================================== */
 .app--present .header {
   display: none;
 }
-/* The artifact is `.app`'s only in-flow child here; center it optically.
-   `safe center` is load-bearing: on a window too short to seat it, it falls
-   back to top-aligned and scrolls instead of pushing the board above the origin. */
 .app--present {
   min-height: 100dvh;
   justify-content: safe center;
-  /* Reserve the floating bar's footprint so centering never slides the artifact
-     under it. Zeroed wherever the bar goes back in flow. */
   padding-bottom: var(--present-bar-reserve);
 }
-/* The board keeps the authored size of its height tier (720, 640 or 560px).
-   Present must not add a viewport-derived formula to
-   --artifact-fit-width; guarded by test/styles.test.mjs. */
-/* minmax(0, …), not a fixed track: these selectors outrank the max-width:1240px
-   `1fr` collapse at every width, so a fixed 720px track would overflow .main on
-   a narrow window, where body's overflow-x:hidden crops it without a scrollbar. */
 .app--present .main {
   grid-template-columns: minmax(0, var(--artifact-fit-width));
 }
-/* With the move list alongside: authored board width + the narrow present panel. */
 .app--present-pgn .main {
   grid-template-columns: minmax(0, var(--artifact-fit-width)) var(--present-pgn-width);
 }
 
-/* Floating transport: fixed, centered near the bottom, out of the grid flow
-   so hiding it never reflows the board. Reuses the same .controls element
-   (single transport), overriding its edit-mode grid with a simple flex bar. */
 .app--present .controls {
   position: fixed;
   left: 50%;
   bottom: var(--present-bar-inset);
   transform: translateX(-50%);
-  /* Not the board's width: the timeline must keep usable scrub resolution, so the
-     bar runs wider than the board, like a video editor's transport. Capped so it
-     stays anchored under the frame on ultrawide desktops. */
   width: min(1080px, 92vw);
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 14px;
-  /* Opaque over the animating board so the base .controls backdrop blur can be
-     dropped — a fixed blur over a board that repaints every frame forces the
-     compositor to re-blur on the 60Hz path, exactly while recording. */
   background: var(--surface-console), var(--color-stagewell-indigo);
   backdrop-filter: none;
   transition: opacity var(--duration-state);
 }
 .app--present .timeline { flex: 1; }
-/* Idle during playback: fade the bar and hide the cursor for a clean frame;
-   pointer activity or keyboard focus re-arms the chrome (App toggles
-   .app--idle). A focused control must never become visually hidden. */
 .app--idle { cursor: none; }
-/* Offline render (src/lib/renderMode.ts): no transport in the frame, and no
-   wall-clock transitions. Frames are grabbed at clock times, not wall time, so
-   a transition would land on an arbitrary step. */
-/* The offline render always grabs the full authored frame, whatever viewport
-   the grabber opens: `.app` re-declares the base artifact and cue pair, which
-   outranks the `:root` height tiers its descendants would otherwise inherit. */
 .app--render {
   --artifact-fit-width: var(--artifact-width);
   --subtitle-track-height: 64px;
@@ -2002,8 +1581,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
 .app--idle .controls:focus-within { opacity: 1; pointer-events: auto; }
 
 .present-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-/* Shared ghost recipe, hover and hit area live with .present-btn in the
-   header block. */
 .present-toggle {
   height: 30px; padding: 0 11px;
   border-radius: var(--radius-sm);
@@ -2014,8 +1591,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   color: var(--color-sodium-chalk);
 }
 
-/* Read-only mainline list on the shared panel surface (see .side-col). No blur:
-   only the flat background sits behind it, beside an animating board. */
 .present-moves-scroll {
   width: 100%;
   overflow-y: auto;
@@ -2037,22 +1612,15 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   padding: 3px 8px;
   justify-self: start;
 }
-/* .past / .current pill colors are shared with the editor list (see .pgn-mv). */
 
-/* The narrowest phones wrap the longest syntax entries onto a fourth line. */
 @media (max-width: 380px) {
   .syntax-detail { --syntax-detail-lines: 4; }
 }
 
 @media (max-width: 760px) {
-  /* Present's desktop flex bar cannot seat six controls at compact tablet widths;
-     four bands keep the speed selector and PGN/Exit usable. */
-  /* The bar is in flow here, so there is no float to reserve for. */
   .app--present { --present-bar-reserve: 0px; }
 
   .app--present .controls {
-    /* On a short phone the fixed console would cover the subtitle track, so it
-       returns below the subtitle; hiding it still changes only opacity. */
     position: static;
     transform: none;
     width: 100%;
@@ -2073,8 +1641,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   .app--present .speed-btn { padding-inline: 8px; }
   .app--present .mute-btn { padding-inline: 8px; }
 
-  /* On a phone the PGN cannot share a row with the board; stack it below at full
-     width. */
   .app--present-pgn .main {
     grid-template-columns: minmax(0, var(--artifact-fit-width));
   }
@@ -2086,13 +1652,7 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   }
 }
 
-/* The floating bar needs the window tall enough to seat the frame and a
-   two-line cue above it. 970px is measured, not derived (top padding shifts
-   across height tiers). Below it the console returns to the flow in two bands
-   (transport, then full-width timeline) and the page scrolls. 761px leaves the
-   ≤760px mobile grid its own placement. */
 @media (min-width: 761px) and (max-height: 970px) {
-  /* In flow here too — nothing floats, so nothing needs reserving. */
   .app--present { --present-bar-reserve: 0px; }
 
   .app--present .controls {
@@ -2110,9 +1670,6 @@ button.insert-item:hover { background: var(--tonal-white-08); }
   .app--present .transport-prefs { justify-self: end; }
 }
 
-/* Reduced motion: cut decorative animation, keep functional motion (piece
-   slides + arrow draw) but tighten so it's snappier and less attention-grabbing.
-   The cinematic hover scale on the play button is decorative; remove it. */
 @media (prefers-reduced-motion: reduce) {
   .play-btn:hover, .play-btn:active { transform: none; }
   .marker[data-aim], .marker:focus-visible { --marker-grow: 1; }

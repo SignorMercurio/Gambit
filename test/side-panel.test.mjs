@@ -1,6 +1,3 @@
-// The side panel's markup: the script header's file actions, Setup's New
-// script, and the errors band's line jumps.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -10,8 +7,6 @@ import { load } from './support.mjs';
 const { SidePanel } = await load('/src/components/SidePanel.tsx');
 
 const noop = () => {};
-// The Text view and the Setup page mount neither the insert menu nor the move
-// list, so no clock or world is needed.
 const render = (overrides) =>
   renderToStaticMarkup(
     createElement(SidePanel, {
@@ -78,7 +73,6 @@ test('Setup offers New until the script is already empty', async () => {
   const button = newButton(html);
   assert.ok(button, 'the Setup page offers New');
   assert.doesNotMatch(button, /disabled/);
-  // The hint names the way back.
   const hintId = button.match(/aria-describedby="([^"]+)"/)?.[1];
   assert.match(html, new RegExp(`id="${hintId}"[^>]*>[^<]*Undo`));
   assert.match(newButton(render({ tab: 'setup', scriptText: '' })), /disabled/);

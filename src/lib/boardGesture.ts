@@ -1,11 +1,3 @@
-// A gesture captures its commit callbacks at pointer-down: playback can advance
-// while the pointer is held, and the latest props at pointer-up would commit
-// against a different position and playhead. It also records its pointer and
-// button, so other pointers and chorded buttons cannot retarget, commit, or
-// cancel it.
-
-// The initiating button as its `e.buttons` bit, so handlers can tell whether
-// that button is still held mid-gesture.
 export function buttonBit(button: number): number {
   if (button === 2) return 2;
   if (button === 0) return 1;

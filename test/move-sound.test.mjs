@@ -1,5 +1,3 @@
-// The piece click: derived from the frame's last move, never fired by an event.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load, worldWithEvents } from './support.mjs';
@@ -42,7 +40,6 @@ test('the key names the move on the board, not the event behind it', async () =>
 });
 
 test('a scrub across many moves clicks once', async () => {
-  // One comparison between where the playhead left and where it landed.
   const scrubbed = soundKeyAt(sound, 5.5);
   assert.equal(shouldPlayMoveSound(soundKeyAt(sound, 0), scrubbed, true), true);
   assert.equal(
@@ -53,8 +50,6 @@ test('a scrub across many moves clicks once', async () => {
 });
 
 test('rebuilding the same script re-derives the same key', async () => {
-  // An identity key would click at every keystroke. Built independently, never
-  // from `sound` itself: the assertion is about the rebuild.
   assert.equal(
     soundKeyAt(worldWithEvents(soundScript), 2.5),
     soundKeyAt(sound, 2.5),
@@ -63,7 +58,6 @@ test('rebuilding the same script re-derives the same key', async () => {
 });
 
 test('a replayed move is a new landing', async () => {
-  // Keying on squares alone would silence every replayed move.
   const replaySound = worldWithEvents('[1] e4\n[2] e5\n[3] rp');
   assert.equal(
     shouldPlayMoveSound(soundKeyAt(replaySound, 1.5), soundKeyAt(replaySound, 3), true),
@@ -78,8 +72,6 @@ test('a replayed move is a new landing', async () => {
 });
 
 test('muting gates the click, not the latch', async () => {
-  // The flag lives inside the predicate so the latch keeps advancing while
-  // muted; wrapping the call would make unmuting click a long-parked move.
   const mutedLanding = [soundKeyAt(sound, 1.5), soundKeyAt(sound, 2.5)];
   assert.equal(
     shouldPlayMoveSound(...mutedLanding, true),
@@ -99,8 +91,6 @@ test('muting gates the click, not the latch', async () => {
 });
 
 test('the mute draft defaults to on', async () => {
-  // Only '0' mutes: a corrupt entry read as muted would yield a silent
-  // recording with nothing on screen to explain why.
   assert.equal(moveSoundEnabled('1'), true, "'1' is the stored on value");
   assert.equal(moveSoundEnabled('0'), false, "'0' is the only muting value");
   for (const junk of ['', 'true', 'false', '00', ' 0']) {

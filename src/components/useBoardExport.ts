@@ -1,7 +1,3 @@
-// Board PNG export as one operation at a time. The click copies the frame
-// (`snapshotBoard`) before anything is awaited, so the PNG is the board the
-// user asked for and nothing else has to stand still while it renders.
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BOARD_EXPORT_TIMEOUT_MESSAGE,
@@ -13,8 +9,6 @@ import {
 } from '../lib/boardExport';
 import type { Clock } from '../lib/clock';
 
-// The failure message exists only in the error state, so the two cannot
-// disagree about whether the last export failed.
 export type BoardExportState =
   | { status: 'idle' | 'exporting' | 'success' }
   | { status: 'error'; message: string };
@@ -27,8 +21,6 @@ export function useBoardExport({
   clock: Pick<Clock, 'get'>;
 }) {
   const [state, setState] = useState<BoardExportState>({ status: 'idle' });
-  // The export in flight. Aborting it suppresses a late download; unmount
-  // aborts it and clears the ref so its settlement updates no state.
   const operationRef = useRef<AbortController | null>(null);
   const resetRef = useRef<number | null>(null);
 
@@ -64,7 +56,6 @@ export function useBoardExport({
         resetRef.current = null;
       }, 1800);
     } catch (error) {
-      // A timed-out rasterize can still settle; tell it not to deliver.
       controller.abort();
       if (operationRef.current !== controller) return;
       const detail = error instanceof Error ? error.message : 'Unknown browser error.';

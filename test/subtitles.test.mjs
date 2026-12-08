@@ -1,5 +1,3 @@
-// SRT parsing and cue lookup.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './support.mjs';
@@ -65,9 +63,6 @@ Look --> there`,
       ['2024\nLook --> there'],
       [],
     ],
-    // An index line only counts as a cue boundary when the line under it parses
-    // as a time range, so a backwards range leaves the playhead on the index line
-    // and the timestamp error names that line.
     [
       `1
 00:00:02,000 --> 00:00:01,000
@@ -83,7 +78,6 @@ text`,
 });
 
 test('a BOM and CRLF line ends parse like the plain file', async () => {
-  // Cue lines still count from the top of the file.
   assert.deepEqual(
     parseSrt('\ufeff1\r\n00:00:01,5 --> 00:00:02,500\r\nHello\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nWorld\r\n'),
     {
@@ -106,7 +100,6 @@ test('each malformed cue names its own problem', async () => {
 });
 
 test('oversized subtitle text is refused up front', async () => {
-  // Parsing an oversized paste would stall every keystroke.
   assert.match(parseSrt('x'.repeat(1_000_001)).errors[0].error, /1,000,000-character limit/);
   assert.deepEqual(parseSrt('\n'.repeat(10_000)).errors, [
     { line: 10_001, error: 'Subtitle text exceeds the 10,000-line limit' },
@@ -114,8 +107,6 @@ test('oversized subtitle text is refused up front', async () => {
 });
 
 test('the strip spaces Chinese apart from SAN', async () => {
-  // Check/mate marks stay with their SAN; already-spaced or single-script text
-  // is left alone.
   for (const [raw, shown] of [
     ['用Nf3控制e5', '用 Nf3 控制 e5'],
     ['Qxf7#将杀', 'Qxf7# 将杀'],

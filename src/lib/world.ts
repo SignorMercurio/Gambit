@@ -1,15 +1,9 @@
-// Pure script-to-board world derivation. React owns the clock and editing
-// concerns; this module owns the deterministic state walk that turns a parsed
-// timeline plus a Start FEN into immutable snapshots for the renderer.
-
 import * as Chess from './chess';
 import type { MindWorld } from './mind';
 import { lastEventIndexAt } from './timeline';
 import type { ErrorEvent, MoveAnnotation, ParsedEvent, TimelineEvent } from './timeline';
 import { isValidScriptTimestamp } from './playback';
 
-// `captured` discriminates `capturedAt`, so a captured piece always has its
-// capture time.
 export type PiecePos = {
   f: number;
   r: number;
@@ -31,7 +25,6 @@ export type LastMove = {
   t: number;
   annotation?: MoveAnnotation;
 };
-// Shared by the authored walk and replay templates.
 const lastMoveAt = (move: Chess.Move, t: number, annotation?: MoveAnnotation): LastMove => ({
   fromF: move.from[0],
   fromR: move.from[1],
@@ -46,16 +39,12 @@ export type BoardArrow = { from: string; to: string; t: number; pinned?: boolean
 export type CaptureFlash = { f: number; r: number; t: number; id: string };
 export type BoardCheck = { sq: string; t: number };
 
-// Seconds. Shared by snapshot pruning and Board's fades, so the walk never
-// retains overlays the renderer can no longer show.
 export const BOARD_OVERLAY_LIFETIME = {
   highlight: 2.5,
   arrow: 2.5,
   captureFlash: 0.5,
 } as const;
 
-// Bounds per-snapshot arrow memory (and legibility). Repeating a live arrow is
-// allowed; `cl`/reset/FEN reopens the budget.
 export const MAX_LIVE_ARROWS = 128;
 export const REPLAY_STEP_SECONDS = 0.5;
 
@@ -66,37 +55,23 @@ type WorldSnapshot = {
   highlights: BoardHighlight[];
   arrows: BoardArrow[];
   lastCapture: CaptureFlash | null;
-  // Checked king square, derived from chessState rather than a SAN `+`.
   check: BoardCheck | null;
-  // Mental sketch while mind's-eye mode is active.
   mind: MindWorld | null;
-  // Time of the reveal that ended the last mind phase (-Infinity: never).
   revealedAt: number;
-  // Open `br` variations. The one count of br/ml nesting: readers take it
-  // from the snapshot before an event instead of recounting.
   branchDepth: number;
 };
 
-// What the move lists read: snapshots[i] numbers event i's move row and says
-// whether it sits on the main line.
 export type StructureSnapshot = Pick<WorldSnapshot, 'chessState' | 'branchDepth'>;
 
 export type WorldBuild = {
-  // snapshots[i] is the world before event i and snapshots[i + 1] the world
-  // after it, so snapshots[i].chessState also numbers event i's move row.
   snapshots: WorldSnapshot[];
   scriptErrors: ErrorEvent[];
-  // Parsed events the walk could not apply (illegal SAN, malformed FEN,
-  // exhausted arrow budget). Unmatched br/ml are excluded so readers still
-  // honor the depth the event stream encodes.
   rejectedEventIndexes: ReadonlySet<number>;
   replayFrames: ReplayFrame[];
   replaySequences: ReadonlyMap<number, ReplaySequence>;
   visualEndTime: number;
 };
 
-// One mainline template per move, shared by every replay. Its clocks are
-// move ordinals, not authored seconds; variations and overlays never enter it.
 type ReplayState = Pick<WorldSnapshot, 'positions' | 'chessState' | 'lastMove' | 'lastCapture' | 'check'>;
 type ReplayFrame = {
   sourceEventIndex: number;
@@ -106,7 +81,6 @@ type ReplayFrame = {
 type ReplaySequence = {
   start: number;
   end: number;
-  // Seconds per frame: the directive's own step, or REPLAY_STEP_SECONDS.
   step: number;
   moveCount: number;
   line: number;
@@ -114,18 +88,13 @@ type ReplaySequence = {
 
 type WorldFrame = {
   snapshot: WorldSnapshot;
-  // Null outside replay; the source index also gates board editing.
   replaySourceEventIndex: number | null;
 };
 
 function replayTime(sequence: Pick<ReplaySequence, 'start' | 'step'>, ordinal: number): number {
-  // Only the step is rounded to the decisecond grid; authored starts can be
-  // finer, and rounding the origin would shift the recording.
   return sequence.start + (ordinal * Math.round(sequence.step * 10)) / 10;
 }
 
-// Decimal script times can differ by a rounding bit after adding replay steps.
-// Treat that machine error as equality without accepting a real overlap.
 function beforeReplayTime(a: number, b: number): boolean {
   return b - a > 2 * Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b));
 }
@@ -155,20 +124,16 @@ function replaySnapshot(state: ReplayState, sequence: ReplaySequence): WorldSnap
     arrows: [],
     mind: null,
     revealedAt: Number.NEGATIVE_INFINITY,
-    // Replay is rejected inside a variation.
     branchDepth: 0,
   };
 }
 
-// One cached frame per world, never a growing cache. The stable reference
-// lets Board reuse its position-derived work between steps.
 const REPLAY_FRAME_CACHE = new WeakMap<WorldBuild, {
   sequence: ReplaySequence;
   index: number;
   frame: WorldFrame;
 }>();
 
-// The frame a time shows: the one rule the board and the offline render share.
 export function worldFrameAtTime(
   build: WorldBuild,
   events: TimelineEvent[],
@@ -177,9 +142,6 @@ export function worldFrameAtTime(
   return worldFrameAt(build, lastEventIndexAt(events, time), time);
 }
 
-// The authored snapshot, or the clock-derived frame of a successful replay.
-// An exact step boundary keeps the outgoing move, so a paused seek just past
-// a boundary shows that move instead of skipping to the next.
 export function worldFrameAt(
   build: WorldBuild,
   reachedEventIndex: number,
@@ -192,8 +154,6 @@ export function worldFrameAt(
       replaySourceEventIndex: null,
     };
   }
-  // Compare absolute boundaries rather than dividing elapsed floats: at
-  // 10.8, (10.8 - 10) / 0.8 is slightly above one and would skip a frame.
   let lo = 0;
   let hi = sequence.moveCount;
   while (lo < hi) {
@@ -264,8 +224,6 @@ function pruneExpired<T extends { t: number; pinned?: boolean }>(
   return overlays.filter((overlay) => overlay.pinned || time - overlay.t < lifetime);
 }
 
-// A repeated key replaces its entry instead of stacking identical geometry.
-// A pinned entry survives a later unpinned restatement.
 function mergeLatestByKey<T extends { pinned?: boolean }>(
   current: T[],
   incoming: T[],
@@ -296,7 +254,6 @@ function movePosition(
 ): {
   positions: Positions;
   captureFlash: Omit<CaptureFlash, 'id'> | null;
-  // Every square disturbed by the move, for the mind's-eye sketch.
   touched: string[];
 } {
   const next = { ...positions };
@@ -360,10 +317,6 @@ function movePosition(
   return { positions: next, captureFlash, touched };
 }
 
-// At `ml`, pieces glide from where the branch left them (ids are stable
-// across moves) and pieces it captured fade back via `restoredAt`; unmatched
-// ids hard-cut. Only valid within one setup epoch, since a setup mints new
-// ids. Copies only changed pieces: the entry snapshot is shared history.
 function glideRestoredPositions(departed: Positions, restored: Positions, t: number): Positions {
   const next: Positions = {};
   for (const [id, piece] of Object.entries(restored)) {
@@ -387,8 +340,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
   const checkAt = (state: Chess.GameState, t: number): BoardCheck | null =>
     state.check ? { sq: state.check, t } : null;
 
-  // The working snapshot. Stored snapshots are shallow copies, so its fields
-  // are rebound, never mutated.
   let w: WorldSnapshot = {
     positions: initialSetup.positions,
     chessState: initialSetup.chessState,
@@ -410,8 +361,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
   const hasReplay = events.some((event) => event.kind === 'replay');
   const replaySequences = new Map<number, ReplaySequence>();
   const replayFrames: ReplayFrame[] = [];
-  // Where replayed moves start from: the position a setup leaves, with its
-  // check clocked in move ordinals like every template after it.
   const replayOrigin = (): ReplayState => ({
     positions: w.positions,
     chessState: w.chessState,
@@ -422,8 +371,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
   let replayState = replayOrigin();
   let visualEndTime = events[events.length - 1]?.t ?? 0;
 
-  // Errors that invalidate the event go through `reject`; unmatched br/ml
-  // only note (see `WorldBuild.rejectedEventIndexes`).
   const noteError = (event: ParsedEvent, error: string) => {
     scriptErrors.push({ t: event.t, error, line: event.line, raw: event.raw });
   };
@@ -433,8 +380,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     noteError(event, error);
   };
 
-  // Naming also releases a rehearsal: restamp held squares at the event that
-  // releases them so they follow the forgetting curve instead of disappearing.
   const touch = (t: number, ...squares: (string | null | undefined)[]) => {
     if (!w.mind) return;
     const touches = new Map(w.mind.touches);
@@ -459,15 +404,10 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     w.lastCapture = null;
     w.check = checkAt(w.chessState, event.t);
     setupEpoch = eventIndex;
-    // Reset the sketch, not the mind phase clock.
     if (w.mind) w.mind = { since: w.mind.since, touches: new Map(), held: new Set() };
-    // A setup changes the origin of subsequent moves, but adds no replay
-    // frame: a trailing reset is an explanation pause, not the replay end.
     if (hasReplay && branchStack.length === 0) replayState = replayOrigin();
   };
 
-  // `lastCapture` is a renderer-only fade, not a list, so captureFlash is not
-  // pruned here.
   const pruneOverlays = (t: number) => {
     w.highlights = pruneExpired(w.highlights, t, BOARD_OVERLAY_LIFETIME.highlight);
     w.arrows = pruneExpired(w.arrows, t, BOARD_OVERLAY_LIFETIME.arrow);
@@ -494,7 +434,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
       reject(eventIndex, event, 'Replay exceeds the maximum playback time');
       return;
     }
-    // An untimed error only borrows a time, so it cannot cut the recap short.
     let nextIndex = eventIndex + 1;
     while (events[nextIndex] && 'untimed' in events[nextIndex]) nextIndex++;
     const nextEvent = events[nextIndex];
@@ -507,14 +446,10 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
       return;
     }
 
-    // Both the walk and later templates resume from the last replayed move,
-    // even after a setup.
     replayState = replayFrames[moveCount - 1].state;
     const sequence: ReplaySequence = {
       start: event.t, end, step, moveCount, line: event.line,
     };
-    // Only the terminal frame becomes history; in-flight frames are selected
-    // on demand by worldFrameAt.
     w = replaySnapshot(replayState, sequence);
     replaySequences.set(eventIndex, sequence);
     visualEndTime = Math.max(visualEndTime, end);
@@ -524,12 +459,9 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
 
   for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
     const event = events[eventIndex];
-    // Prune before applying so expired arrows do not count against the budget.
     pruneOverlays(event.t);
     if ('error' in event) {
       scriptErrors.push(event);
-      // The playhead reaches an untimed error at the time it borrowed, so a
-      // replay it follows must keep playing from its index too.
       const replay = event.untimed && replaySequences.get(eventIndex - 1);
       if (replay) replaySequences.set(eventIndex, replay);
     } else {
@@ -562,7 +494,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           touch(event.t, event.from, event.to);
           break;
         case 'clear':
-          // Only pinned highlights still hold a square at this event.
           touch(event.t, ...w.highlights.filter((highlight) => highlight.pinned).map((highlight) => highlight.sq));
           w.highlights = [];
           w.arrows = [];
@@ -583,8 +514,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           break;
         }
         case 'branch':
-          // The entry snapshot keeps the outer depth, so restoring it at
-          // the matching `ml` restores the depth too.
           branchStack.push({ entry: { ...w }, setupEpoch, event });
           w.branchDepth = branchStack.length;
           break;
@@ -598,7 +527,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
             w = { ...branch.entry };
             setupEpoch = branch.setupEpoch;
             if (sameSetup) w.positions = glideRestoredPositions(departed, w.positions, event.t);
-            // The restored entry can carry overlays already expired here.
             pruneOverlays(event.t);
           }
           break;
@@ -620,8 +548,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           applyReplay(eventIndex, event);
           break;
         case 'ask':
-          // Not board state (activeAskAt reads the events), but its countdown
-          // extends the recording.
           visualEndTime = Math.max(visualEndTime, event.t + event.seconds);
           break;
         case 'move': {
@@ -670,8 +596,6 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
 
   return {
     snapshots,
-    // Errors arrive by stage (parser, then this walk); sort by line so the
-    // band and its role="status" announcement read in script order.
     scriptErrors: scriptErrors.slice().sort((a, b) => a.line - b.line),
     rejectedEventIndexes,
     replayFrames,

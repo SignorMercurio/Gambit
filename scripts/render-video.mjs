@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Render a Gambit timeline to video offline, frame by frame, instead of screen
-// recording present mode. The app is opened with `?render` (src/lib/renderMode.ts),
-// which hides the chrome and lets this script set the playback clock; every frame
-// is script + FEN + time, so the output matches live playback without dropped frames.
-//
-//   node scripts/render-video.mjs --script output.gambit --fen '<FEN>' \
-//     --srt output.srt --audio output.mp3 --out render.mov
-//
-// Needs the dev server (npm run dev), ffmpeg, and a Chromium-family browser
-// (--chrome or $CHROME). Zero npm dependencies: it speaks the DevTools protocol
-// over Node's built-in WebSocket.
 
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -25,7 +14,6 @@ const CHROME_CANDIDATES = [
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/Applications/ego lite.app/Contents/MacOS/ego lite',
 ];
-// Mirrors src/lib/moveSound.ts: the click sits at half volume under narration.
 const CLICK_VOLUME = 0.5;
 const AUDIO_RATE = 48000;
 
@@ -38,13 +26,11 @@ const { values: opt } = parseArgs({
     out: { type: 'string' },
     url: { type: 'string', default: 'http://localhost:5173/' },
     fps: { type: 'string', default: '30' },
-    // The full-screen present window the OBS recordings were made in, at 2x.
     width: { type: 'string', default: '1440' },
     height: { type: 'string', default: '900' },
     scale: { type: 'string', default: '2' },
     chrome: { type: 'string', default: process.env.CHROME },
     'no-sfx': { type: 'boolean', default: false },
-    // Render only the first N seconds, for a quick preview.
     until: { type: 'string' },
   },
 });
@@ -69,7 +55,6 @@ function mediaDuration(file) {
   );
 }
 
-// Minimal DevTools client: one page session, request/response by id.
 async function connect(wsUrl) {
   const ws = new WebSocket(wsUrl);
   await new Promise((ok, ko) => {
@@ -135,7 +120,6 @@ async function launchBrowser(profile) {
     await new Promise((r) => setTimeout(r, 100));
   }
   const port = (await readFile(portFile, 'utf8')).split('\n')[0].trim();
-  // The port file can appear before the first tab is listed.
   while (true) {
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     const page = targets.find((t) => t.type === 'page');
@@ -152,7 +136,6 @@ function run(cmd, args) {
   });
 }
 
-// Sum the click sample into one track at the frame times it landed on.
 async function writeClickTrack(clickTimes, seconds, file) {
   const sample = execFileSync('ffmpeg', [
     '-v', 'error', '-i', join(ROOT, 'public/sounds/move.mp3'),
@@ -175,15 +158,12 @@ try {
   const scale = Number(opt.scale);
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
 
-  // Drafts are the app's only input path. Seed them before the app's own code
-  // runs: a loaded app flushes its drafts on unload and would overwrite them.
   const drafts = {
     'gambit:draft:script': await readFile(opt.script, 'utf8'),
     'gambit:draft:subtitles': opt.srt ? await readFile(opt.srt, 'utf8') : '',
     'gambit:draft:start-fen': opt.fen ?? '',
     'gambit:draft:board-orientation': 'white',
     'gambit:draft:present-pgn': '0',
-    // The page stays silent; `seek` reports the landings and they are mixed below.
     'gambit:draft:move-sound': '0',
   };
   if (!opt.fen) delete drafts['gambit:draft:start-fen'];
@@ -204,8 +184,6 @@ try {
   const full = Math.max(appDuration, opt.audio ? mediaDuration(opt.audio) : 0);
   const seconds = opt.until ? Math.min(full, Number(opt.until)) : full;
   const frames = Math.ceil(seconds * fps);
-  // Frame the board and its subtitle strip, as the recordings' OBS crop did:
-  // a small side margin, the board's top edge, and a little room below the strip.
   const clip = await page.evaluate(`(() => {
     const board = document.querySelector('.board').getBoundingClientRect();
     const strip = document.querySelector('.subtitle-strip').getBoundingClientRect();
@@ -275,7 +253,6 @@ try {
   console.log(JSON.stringify({ out: resolve(opt.out), frames, seconds: frames / fps, clicks: clickTimes.length, renderSeconds: Math.round(took) }));
 } finally {
   page.close();
-  // Wait for the browser to exit: it keeps writing its profile until it does.
   const exited = new Promise((r) => browser.once('exit', r));
   browser.kill();
   await exited;

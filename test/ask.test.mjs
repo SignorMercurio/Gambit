@@ -1,5 +1,3 @@
-// The `ask` question card: parsing, the live-card rule, and its rendering.
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
@@ -10,7 +8,6 @@ const { activeAskAt, parseScript } = await load('/src/lib/timeline.ts');
 const { ASK_MAX_SECONDS } = await load('/src/lib/commands.ts');
 const { AskCard } = await load('/src/components/AskCard.tsx');
 
-// Seconds first, so a question may itself start with a number.
 const [ask] = parseScript('[1:13.9] ask 3 怎样让黑方走不出 Bh5？');
 
 test('ask takes whole seconds first, then free text', async () => {
@@ -31,7 +28,6 @@ test('a malformed ask names ask rather than falling through to SAN', async () =>
 });
 
 test('the live card is the same whether looked up over asks or all events', async () => {
-  // So the per-frame lookup can skip the moves.
   {
     const withMoves = parseScript('[1] ask 3 Which move?\n[2] e4\n[3] e5\n[10] ask 2 And now?\n[11] Nf3');
     const asksOnly = withMoves.filter((e) => e.kind === 'ask');
@@ -42,8 +38,6 @@ test('the live card is the same whether looked up over asks or all events', asyn
 });
 
 test('a later ask replaces the card and nothing else ends it', async () => {
-  // Replaced, not stacked, even by an ask that ends while the earlier window
-  // would still be open.
   const askEvents = parseScript('[10] ask 5 First?\n[11] e4\n[12] ask 1 Second?\n[20] ask 2 Third?');
   assert.equal(activeAskAt(askEvents, 9.9), null);
   assert.equal(activeAskAt(askEvents, 10)?.text, 'First?');

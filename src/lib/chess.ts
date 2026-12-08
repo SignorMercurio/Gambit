@@ -1,12 +1,3 @@
-// The sole chess.js adapter (test/boundaries.test.mjs holds that). `GameState`
-// is a frozen canonical-FEN value: no mutable library instance or library type
-// crosses into the timeline or React. Gambit's board is rank-1-first with
-// `[file, rank]` moves; chess.js is a8-first with algebraic squares, and the
-// mapping stays here, as do quality-suffix parsing and edit-rejection prose.
-// `legalMoves` memoizes by `GameState` identity and `playSAN` by `fen|SAN` in a
-// bounded LRU, so a rebuild after a tail edit replays the unchanged prefix
-// from cache and gets back the same `GameState` objects.
-
 import { Chess as ChessJs, DEFAULT_POSITION, type Move as ChessJsMove } from 'chess.js';
 
 export type Side = 'w' | 'b';
@@ -14,9 +5,6 @@ export type PieceType = 'p' | 'r' | 'n' | 'b' | 'q' | 'k';
 type Square = Readonly<{ type: PieceType; side: Side }> | null;
 export type Board = readonly (readonly Square[])[];
 
-// FEN is the sole chess-state representation. The extra fields are cheap,
-// immutable readouts taken while the engine is already loaded: move-row
-// numbering, and the checked king's square, so neither reparses the position.
 export type GameState = Readonly<{
   fen: string;
   turn: Side;
@@ -38,13 +26,10 @@ export const STARTING_FEN = DEFAULT_POSITION;
 const SAN_SUFFIX_RE = /^([^+#!?\s]+)([+#])?(!!|\?\?|!|\?)?$/;
 
 type SANSuffix = {
-  // The SAN chess.js reads, check or mate suffix included.
   san: string;
   annotation: '!!' | '!' | '?' | '??' | null;
 };
 
-// Gambit's quality marks remain script syntax. Chess.js owns the SAN before
-// them, including how explicit check and mate suffixes are normalized.
 export function parseSANSuffix(san: string): SANSuffix | null {
   const match = san.match(SAN_SUFFIX_RE);
   if (!match) return null;
@@ -85,10 +70,6 @@ function owns(engine: ChessJs, sq: string, type: PieceType, side: Side): boolean
   return piece?.type === type && piece.color === side;
 }
 
-// chess.js checks FEN syntax and king counts but takes three claims on trust
-// that break the board: the side not to move in check (a king becomes
-// capturable), a castling right with no corner rook, and an en-passant square
-// with no pawn behind it. Each is rejected, not silently repaired.
 function positionError(engine: ChessJs): string | null {
   const turn = engine.turn();
   const waiting: Side = turn === 'w' ? 'b' : 'w';
@@ -109,8 +90,6 @@ function positionError(engine: ChessJs): string | null {
   }
   const ep = engine.fen({ forceEnpassantSquare: true }).split(' ')[3];
   if (ep !== '-') {
-    // The pawn that just double-stepped stands one rank behind the square,
-    // toward the side that moved it; the square and its origin are empty.
     const step = turn === 'w' ? 1 : -1;
     const epRank = Number(ep[1]);
     const empty = (sq: string) => !engine.get(chessJsSquare(sq));
@@ -132,7 +111,6 @@ export function stateFromFEN(fen: string): GameState {
   return stateFromEngine(engine);
 }
 
-// Chess.js lists a8..h1; Gambit's board uses rank 1 at index zero.
 export function board(state: GameState): Board {
   return new ChessJs(state.fen)
     .board()
@@ -171,7 +149,6 @@ export function legalMoves(state: GameState): readonly Move[] {
   return moves;
 }
 
-// Gesture queries live here so callers never touch the [file, rank] tuples.
 function movesFrom(state: GameState, from: string): readonly Move[] {
   const { f, r } = sqToIdx(from);
   return legalMoves(state).filter((m) => m.from[0] === f && m.from[1] === r);
@@ -192,8 +169,6 @@ export function movesBetween(
   return movesFrom(state, from).filter((m) => m.to[0] === f && m.to[1] === r);
 }
 
-// Coordinate comparison, not SAN string equality: a scripted line may carry
-// check or annotation suffixes the generated SAN never has.
 export function sameMoveSquares(a: Move, b: Move): boolean {
   return (
     a.from[0] === b.from[0] &&
@@ -225,17 +200,11 @@ export function explainNoMoves(state: GameState, from: string): string | null {
 
 type PlayedMove = Readonly<{ move: Move; next: GameState }>;
 
-// buildWorld replays the script on every keystroke, and engine loads dominate.
-// A move is a pure function of (FEN, SAN), so results are memoized by value
-// (LRU, so an unchanged prefix stays hot); the same `next` object also keeps
-// `legalMoves`' identity cache warm.
 const PLAYED_CACHE = new Map<string, PlayedMove | null>();
 const PLAYED_CACHE_LIMIT = 4096;
 
 export function playSAN(san: string, state: GameState): PlayedMove | null {
   const suffix = parseSANSuffix(san.trim());
-  // chess.js accepts null moves in strict mode too; Gambit records only
-  // actual board moves, which can be reapplied by their from/to squares.
   if (!suffix || suffix.san.startsWith('--')) return null;
 
   const key = `${state.fen}|${suffix.san}`;

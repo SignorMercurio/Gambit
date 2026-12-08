@@ -1,39 +1,19 @@
-// The script language's one catalogue: every event kind the parser accepts,
-// with its token, the words that select it, how its argument parses, and one
-// line of prose. The parser dispatches on it, and the insert menu and the Text
-// view's hint read it; test/commands.test.mjs chains it to `markerColors`, so
-// a new kind is one entry here and cannot stay invisible in the UI. Kinds that
-// need arguments carry `via` (where they are authored) instead of inserting a
-// template that would parse as an error.
-
 import type { EventFields } from './timeline';
 import type { MarkerKind } from './tokens';
 
-// A worded command's reading of what follows its word: the event's fields, or
-// an error message for the errors band. `word` is the word as typed.
 type CommandParse = (argument: string, word: string) => EventFields | string;
 
 export type CommandEntry = {
-  // The canonical short token, also inserted for commands with no `via` route.
   token: string;
-  // One line for someone who never read the docs; both syntax surfaces show it.
   hint: string;
-  // Where it is authored instead of being inserted from the menu.
   via?: string;
   kind: MarkerKind;
-  // Written form, when the token alone doesn't show the shape of the syntax.
   syntax?: string;
-  // The token this one closes, as the back half of a pair. Declared, not read
-  // off array order, so reordering the catalogue cannot invent pairs.
   closes?: string;
-  // The leading words that select this command, matched case-insensitively:
-  // the token and its long alias. SAN and arrows have none (`parseArrow`).
   words?: readonly string[];
   parse?: CommandParse;
 };
 
-// Whole seconds keep the countdown digit and ring on one beat; the ceiling
-// bounds how long one line can cover the subtitle track.
 const ASK_MIN_SECONDS = 1;
 export const ASK_MAX_SECONDS = 30;
 
@@ -49,16 +29,11 @@ type SimpleKind = Extract<
   'clear' | 'reset' | 'start' | 'branch' | 'mainline' | 'mind' | 'reveal'
 >;
 
-// A stray argument (`cl e4`) is reported, never read as SAN.
 const bare =
   (kind: SimpleKind): CommandParse =>
   (argument, word) =>
     argument ? `${word} takes no arguments` : { kind };
 
-// An arrow is recognised by its shape, not a leading word: `a1->b2`, `a1→b2`
-// or `a1 to b2`, optionally prefixed `arrow` and suffixed `pin`. Null when the
-// line is not an arrow at all; a line that starts `arrow` and is not one is an
-// arrow error rather than SAN.
 export function parseArrow(body: string): EventFields | string | null {
   const match = body.match(ARROW_RE);
   if (!match) return /^arrow\b/i.test(body) ? 'Invalid arrow' : null;
@@ -85,15 +60,12 @@ const parseHighlight: CommandParse = (argument) => {
 
 const parseReplay: CommandParse = (argument) => {
   if (!argument) return { kind: 'replay' };
-  // One decimal place keeps replay frame times on the decisecond grid.
   const step = /^\d+(?:\.\d)?$/.test(argument) ? Number(argument) : NaN;
   return step >= 0.1 && step <= 10
     ? { kind: 'replay', step }
     : 'Replay step must be 0.1–10 seconds in 0.1s increments';
 };
 
-// The seconds come first so the question can be any text, digits included:
-// `ask 3 3 步之内怎么杀？` is a 3s card, never an argument-order guess.
 const parseAsk: CommandParse = (argument) => {
   const match = argument.match(/^(\d+)\s+(\S.*)$/);
   if (!match) return 'ask needs seconds and a question, like: ask 3 Which move wins?';
@@ -207,16 +179,12 @@ export const COMMANDS: readonly CommandEntry[] = [
   },
 ];
 
-// Word to parser, for the script parser's dispatch. A Map, so `constructor`
-// and other object-prototype names stay SAN candidates.
 export const COMMAND_PARSERS: ReadonlyMap<string, CommandParse> = new Map(
   COMMANDS.flatMap(({ words, parse }) =>
     words && parse ? words.map((word) => [word, parse] as const) : [],
   ),
 );
 
-// `via` alone decides insertability; the rest insert their token verbatim.
-// Both lists are module constants, so the menu never filters on render.
 export const INSERTABLE_COMMANDS: readonly CommandEntry[] = COMMANDS.filter(
   (c) => c.via == null,
 );
@@ -225,9 +193,6 @@ export const AUTHORED_ELSEWHERE_COMMANDS: readonly CommandEntry[] = COMMANDS.fil
   (c) => c.via != null,
 );
 
-// The Text view's syntax reference, grouped with pairs joined. `->` alone
-// reads as punctuation, so it borrows its entry's `syntax`, keeping one
-// example spelling across the hint and the menu.
 export const SYNTAX_GROUPS: readonly (readonly string[])[] = COMMANDS.reduce<
   { opener: string; names: string[] }[]
 >((groups, c) => {
