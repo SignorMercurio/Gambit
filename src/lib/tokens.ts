@@ -18,12 +18,6 @@ export const markerColors: Record<MarkerKind, string> = {
   ask: MARKUP_AMBER,
 };
 
-export const markerKindFor = (
-  kind: MarkerKind,
-  line: number,
-  errorLines: ReadonlySet<number>,
-): MarkerKind => (errorLines.has(line) ? 'err' : kind);
-
 type PinForm = 'bar' | 'capsule' | 'hollow' | 'pennant' | 'stack';
 
 export const markerForms: Record<MarkerKind, PinForm> = {
@@ -89,13 +83,6 @@ export const annotationColors: Record<MoveAnnotation, string> = {
   great: '#5c8bb0',
   mistake: '#ffa459',
   blunder: '#fa412d',
-};
-
-export const annotationMarkColors: Record<MoveAnnotation, string> = {
-  ...annotationColors,
-  brilliant: '#2cb9b3',
-  great: '#8fb6d8',
-  blunder: '#ff7f6d',
 };
 
 export const annotationInk = '#ffffff';

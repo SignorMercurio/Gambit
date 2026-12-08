@@ -5,13 +5,7 @@ import { cssRules } from './css.mjs';
 import { load } from './support.mjs';
 
 const { parseScript } = await load('/src/lib/timeline.ts');
-const { planLineInsert } = await load('/src/lib/scriptEdit.ts');
-const {
-  AUTHORED_ELSEWHERE_COMMANDS,
-  COMMANDS,
-  INSERTABLE_COMMANDS,
-  SYNTAX_GROUPS,
-} = await load('/src/lib/commands.ts');
+const { COMMANDS, SYNTAX_GROUPS } = await load('/src/lib/commands.ts');
 const { SYNTAX_HINT } = await load('/src/components/SyntaxHint.tsx');
 const { markerColors, markerForms, markerLanes } = await load('/src/lib/tokens.ts');
 
@@ -25,35 +19,8 @@ test('every parser kind is in the catalogue', async () => {
   assert.deepEqual(
     [...cataloguedKinds].sort(),
     [...parserKinds].sort(),
-    'every parser event kind is listed in the insert menu catalogue',
+    'every parser event kind is listed in the catalogue',
   );
-});
-
-test('each one-click command inserts a line of its own kind', async () => {
-  for (const c of INSERTABLE_COMMANDS) {
-    const plan = planLineInsert([], '', 1, c.token);
-    assert.equal(plan.kind, 'edit', `${c.token} plans an edit into an empty script`);
-    const events = parseScript(plan.text);
-    assert.equal(events.length, 1, `${c.token} inserts exactly one event`);
-    assert.equal(events[0].kind, c.kind, `${c.token} parses as the kind it advertises`);
-  }
-});
-
-test('insertable and authored-elsewhere commands partition the catalogue', async () => {
-  assert.equal(INSERTABLE_COMMANDS.length, 8);
-  assert.deepEqual(
-    AUTHORED_ELSEWHERE_COMMANDS.map((c) => c.kind).sort(),
-    ['arrow', 'ask', 'fen', 'highlight', 'move'],
-    'only the kinds with another authoring path opt out of one-click insert',
-  );
-  assert.equal(
-    AUTHORED_ELSEWHERE_COMMANDS.length + INSERTABLE_COMMANDS.length,
-    COMMANDS.length,
-    'the two menu sections partition the catalogue — no command is unreachable',
-  );
-  for (const c of AUTHORED_ELSEWHERE_COMMANDS) {
-    assert.ok(c.via, `${c.token} tells the user where it is authored instead`);
-  }
 });
 
 test('the syntax hint names every kind exactly once', async () => {

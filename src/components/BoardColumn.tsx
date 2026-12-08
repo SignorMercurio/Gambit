@@ -17,7 +17,7 @@ import {
 } from '../lib/playback';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
-import { markerColors, markerForms, markerKindFor, markerLanes } from '../lib/tokens';
+import { markerColors, markerForms, markerLanes } from '../lib/tokens';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
@@ -391,7 +391,7 @@ export function BoardColumn(p: BoardColumnProps) {
         }}
       >
         {events.map((e, i) => {
-          const kind = 'error' in e ? 'err' : markerKindFor(e.kind, e.line, errorLines);
+          const kind = 'error' in e || errorLines.has(e.line) ? 'err' : e.kind;
           const isErr = kind === 'err';
           return (
             <button

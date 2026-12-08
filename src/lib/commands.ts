@@ -1,13 +1,11 @@
 import type { EventFields } from './timeline';
-import type { MarkerKind } from './tokens';
 
 type CommandParse = (argument: string, word: string) => EventFields | string;
 
 export type CommandEntry = {
   token: string;
   hint: string;
-  via?: string;
-  kind: MarkerKind;
+  kind: EventFields['kind'];
   syntax?: string;
   closes?: string;
   words?: readonly string[];
@@ -82,14 +80,12 @@ export const COMMANDS: readonly CommandEntry[] = [
     kind: 'move',
     syntax: 'e4 · Nf3',
     hint: 'A move in standard notation, castling as O-O. Suffix ! ? !! ?? to mark its quality.',
-    via: 'Drag a piece on the board',
   },
   {
     token: 'hl',
     kind: 'highlight',
     syntax: 'hl e4 f6',
     hint: 'Highlight one or more squares. They fade on their own; add pin to hold until cl.',
-    via: 'Right-click a square',
     words: ['hl', 'highlight'],
     parse: parseHighlight,
   },
@@ -98,7 +94,6 @@ export const COMMANDS: readonly CommandEntry[] = [
     kind: 'arrow',
     syntax: 'f3->e5',
     hint: 'Draw an arrow between two squares.',
-    via: 'Right-drag between squares',
   },
   {
     token: 'cl',
@@ -126,7 +121,6 @@ export const COMMANDS: readonly CommandEntry[] = [
     kind: 'fen',
     syntax: 'fen …',
     hint: 'Jump to an arbitrary position mid-script, given as a full FEN string.',
-    via: 'Set a position in Setup, or type it in Text',
     words: ['fen', 'setfen'],
     parse: (argument) => (argument ? { kind: 'fen', fen: argument } : 'Missing FEN'),
   },
@@ -173,7 +167,6 @@ export const COMMANDS: readonly CommandEntry[] = [
     kind: 'ask',
     syntax: 'ask 3 …',
     hint: 'Pose a question under the board with a countdown of the given seconds (1–30).',
-    via: 'Type it in Text',
     words: ['ask'],
     parse: parseAsk,
   },
@@ -183,14 +176,6 @@ export const COMMAND_PARSERS: ReadonlyMap<string, CommandParse> = new Map(
   COMMANDS.flatMap(({ words, parse }) =>
     words && parse ? words.map((word) => [word, parse] as const) : [],
   ),
-);
-
-export const INSERTABLE_COMMANDS: readonly CommandEntry[] = COMMANDS.filter(
-  (c) => c.via == null,
-);
-
-export const AUTHORED_ELSEWHERE_COMMANDS: readonly CommandEntry[] = COMMANDS.filter(
-  (c) => c.via != null,
 );
 
 export const SYNTAX_GROUPS: readonly (readonly string[])[] = COMMANDS.reduce<

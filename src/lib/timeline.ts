@@ -57,17 +57,10 @@ export function rewriteScriptLineTime(line: string, t: number): string | null {
   return `${match.indent}${formatScriptTime(t)}${match.gap}${match.body}${match.trailing}`;
 }
 
-export function splitSanAnnotation(san: string): { text: string } & (
-  | { mark: string; annotation: MoveAnnotation }
-  | { mark: null; annotation?: undefined }
-) {
+export function splitSanAnnotation(san: string): { text: string; annotation?: MoveAnnotation } {
   const suffix = parseSANSuffix(san);
-  if (!suffix?.annotation) return { text: san, mark: null };
-  return {
-    text: suffix.san,
-    mark: suffix.annotation,
-    annotation: ANNOTATION_BY_MARK[suffix.annotation],
-  };
+  if (!suffix?.annotation) return { text: san };
+  return { text: suffix.san, annotation: ANNOTATION_BY_MARK[suffix.annotation] };
 }
 
 const MAX_SCRIPT_CHARACTERS = 1_000_000;
@@ -116,7 +109,7 @@ export function fmtTime(t: number, fine: 'never' | 'auto' | 'always' = 'never'):
   return fmtDeci(Math.floor(safeTimelineTime(t) * 10), fine);
 }
 
-export function fmtDeci(deci: number, fine: 'never' | 'auto' | 'always' = 'never'): string {
+function fmtDeci(deci: number, fine: 'never' | 'auto' | 'always' = 'never'): string {
   const totalDeciseconds = Number.isFinite(deci)
     ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(deci)))
     : 0;
@@ -133,37 +126,6 @@ export function fmtDeci(deci: number, fine: 'never' | 'auto' | 'always' = 'never
 export function formatScriptTime(t: number): string {
   const scriptTime = Math.min(MAX_SCRIPT_TIMESTAMP_SECONDS, safeTimelineTime(t));
   return `[${fmtDeci(Math.round(scriptTime * 10), 'auto')}]`;
-}
-
-export function eventBody(e: ParsedEvent): string {
-  switch (e.kind) {
-    case 'move':
-      return e.san;
-    case 'highlight':
-      return e.squares.join(', ');
-    case 'arrow':
-      return `${e.from} → ${e.to}`;
-    case 'clear':
-      return 'cleared annotations';
-    case 'reset':
-      return 'board reset';
-    case 'start':
-      return 'initial position';
-    case 'fen':
-      return e.fen;
-    case 'branch':
-      return 'begin variation';
-    case 'mainline':
-      return 'end variation';
-    case 'replay':
-      return e.step != null ? `replay mainline · ${e.step}s/move` : 'replay mainline';
-    case 'mind':
-      return "mind's eye";
-    case 'reveal':
-      return 'reveal board';
-    case 'ask':
-      return `${e.text} · ${e.seconds}s`;
-  }
 }
 
 export function parseScript(text: string): TimelineEvent[] {
@@ -244,12 +206,6 @@ export function activeAskAt(
     if (event.kind === 'ask') return time < event.t + event.seconds ? event : null;
   }
   return null;
-}
-
-export function currentEventIndex(events: TimelineEvent[], reached: number): number {
-  let i = reached;
-  while (i >= 0 && 'untimed' in events[i]) i--;
-  return i;
 }
 
 export function lastEventIndexAt(events: TimelineEvent[], time: number): number {

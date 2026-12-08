@@ -323,59 +323,8 @@ test('pin lanes split the pin row and their hit boxes never meet', async () => {
   );
 });
 
-const VARIATION_INSET = '#31384c';
-const ink = (rule) => {
-  const token = rule.match(/[;{\s]color:\s*var\((--[\w-]+)\)/)?.[1];
-  const hex = bareStyles.match(new RegExp(`${token}:\\s*(#[a-fA-F0-9]{6})`))?.[1];
-  assert.ok(hex, 'a label ink resolves to a palette color');
-  return hex;
-};
-
-test('time chips keep their contrast on the variation inset', async () => {
-  assert.doesNotMatch(
-    bareStyles,
-    /\.pgn-time-edit\s*\{[^}]*opacity:/,
-    'the time chip earns its quiet from its token and size, never a contrast-eating fade',
-  );
-  const ratio = contrast(ink(cssRule('.pgn-var .pgn-time-edit')), VARIATION_INSET);
-  assert.ok(ratio >= 4.5, `a chip inside a variation holds 4.5:1 (${ratio.toFixed(2)}:1)`);
-});
-
-test('a resting time chip keeps its box, and only its fill changes', async () => {
-  assert.match(cssRule('.pgn-time-edit'), /background:\s*transparent/, 'the chip rests as text');
-  const stateRules = bareStyles.match(
-    /[^{}]*(?:\.pgn-time-edit:(?:hover|focus-visible)|\)\s*>\s*\.pgn-time-edit)[^{]*\{[^}]*\}/g,
-  );
-  assert.ok(stateRules?.length >= 2, 'the chip has hover and focus-visible pill rules');
-  for (const rule of stateRules) {
-    const props = [...rule.slice(rule.indexOf('{')).matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]);
-    assert.ok(
-      props.every((p) => p === 'background' || p === 'color'),
-      `a chip state repaints, never resizes (found ${props.join(', ')})`,
-    );
-  }
-});
-
-test('an event token never breaks apart, and its row wraps instead', async () => {
-  const tok = cssRule('.pgn-tok');
-  assert.match(tok, /display:\s*inline-flex/, 'a token is one inline-flex group');
-  assert.doesNotMatch(tok, /flex-wrap:\s*wrap/, 'nothing wraps inside a token');
-  assert.match(cssRule('.pgn-label'), /white-space:\s*nowrap/, 'a label truncates, never wraps');
-  for (const row of ['.pgn-cell', '.pgn-marks']) {
-    assert.match(cssRule(row), /flex-wrap:\s*wrap/, `${row} wraps between tokens`);
-  }
-});
-
-test('mark labels hold body contrast below the move ink', async () => {
-  for (const sel of ['.pgn-seek', '.pgn-seek.past']) {
-    const ratio = contrast(ink(cssRule(sel)), VARIATION_INSET);
-    assert.ok(ratio >= 4.5, `${sel} label holds 4.5:1 on the variation inset (${ratio.toFixed(2)}:1)`);
-  }
-  assert.ok(cssNum(cssRule('.pgn-seek'), 'font-size') < cssNum(cssRule('.pgn-mv'), 'font-size'));
-});
-
 test('editor controls keep the 24px hit floor', async () => {
-  const HIT_EXTENSIONS = ['.pgn-mv', '.pgn-ret', '.pgn-seek', '.pgn-time-edit', '.pgn-x', '.upload-btn', '.err-jump', '.t-now'];
+  const HIT_EXTENSIONS = ['.upload-btn', '.err-jump', '.t-now'];
   for (const sel of HIT_EXTENSIONS) {
     const rule = bareStyles.match(
       new RegExp(`\\${sel}::before[^{]*\\{[^}]*\\}`),
@@ -385,23 +334,6 @@ test('editor controls keep the 24px hit floor', async () => {
     assert.ok(
       inset.every((v) => v <= 0) && inset.some((v) => v < 0),
       `${sel}'s hit extension grows its target outward (found inset: ${inset.join(' ')})`,
-    );
-  }
-  {
-    const x = cssRule('.pgn-x', 'width');
-    const [pad] = cssLengths(cssRule('.pgn-x::before'), 'inset');
-    for (const axis of ['width', 'height']) {
-      assert.ok(
-        cssNum(x, axis) - 2 * pad >= 24,
-        `the row × clears the 24px floor on ${axis}`,
-      );
-    }
-  }
-  {
-    const [padBlock] = cssLengths(cssRule('.pgn-seek::before'), 'inset');
-    assert.ok(
-      cssNum(cssRule('.pgn-seek'), 'height') - 2 * padBlock >= 24,
-      'a mark seek target clears the 24px floor',
     );
   }
   {
@@ -489,16 +421,6 @@ test('Undo grows into reserved space', async () => {
     /\.panel-title-row \.(?:export-btn|undo-btn|subtitle-file)\s*\{[^}]*margin-(?:left|inline)/,
     'only Import carries the auto margin that pins the file actions right',
   );
-  for (const region of mediaRegions) {
-    if (!/\.panel-title-row > \.subtitle-actions\s*\{[^}]*display:\s*grid/.test(region.css)) continue;
-    for (const control of ['view-toggle', 'undo-btn', 'import-btn', 'export-btn']) {
-      assert.match(
-        region.css,
-        new RegExp(`\\.panel-title-row \\.${control}\\s*\\{[^}]*grid-area:`),
-        `${region.query} places .${control} in a fixed header cell`,
-      );
-    }
-  }
 });
 
 test("the mind's-eye void is not a CSS fill swap", async () => {
@@ -589,13 +511,11 @@ test('transitions animate paint, never layout', async () => {
 
 test('text sizes stay on the type ramp', async () => {
   const ramp = new Set([23, 13, 12.5, 11, 11.5, 10.5, 15]);
-  const glyphRules = { 12: '.pgn-x', 14: '.insert-plus' };
   for (const rule of bareStyles.match(/[^{}]+\{[^{}]*font-size:[^{}]*\}/g) ?? []) {
     const selector = rule.slice(0, rule.indexOf('{')).trim();
     for (const [, n] of rule.matchAll(/font-size:\s*([\d.]+)px/g)) {
       const size = Number(n);
-      if (ramp.has(size)) continue;
-      assert.equal(selector, glyphRules[size], `${size}px text in ${selector} is off the ramp`);
+      assert.ok(ramp.has(size), `${size}px text in ${selector} is off the ramp`);
     }
   }
 });

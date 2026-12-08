@@ -75,37 +75,8 @@ function retimeLine(text: string, line: number, t: number): string | null {
   return lines.join('\n');
 }
 
-type LineTimeEdit = { text: string; line: number | null };
-
-export function setLineTime(text: string, line: number, t: number): LineTimeEdit {
-  if (!isValidScriptTimestamp(t)) return { text, line: null };
-  const roundedT = Math.round(t * 10) / 10;
+function insertScriptLine(text: string, t: number, body: string): string {
   const lines = text.split('\n');
-  const idx = line - 1;
-  if (idx < 0 || idx >= lines.length) return { text, line: null };
-  let prev: number | null = null;
-  for (let i = idx - 1; i >= 0 && prev == null; i--) prev = parseScriptLine(lines[i])?.t ?? null;
-  let next: number | null = null;
-  for (let i = idx + 1; i < lines.length && next == null; i++) {
-    next = parseScriptLine(lines[i])?.t ?? null;
-  }
-  if ((prev == null || prev <= roundedT) && (next == null || roundedT <= next)) {
-    const retimed = retimeLine(text, line, roundedT);
-    return retimed == null ? { text, line: null } : { text: retimed, line };
-  }
-  const parsed = parseScriptLine(lines[idx]);
-  if (!parsed) return { text, line: null };
-  lines.splice(idx, 1);
-  return insertScriptLineInto(lines, roundedT, parsed.body);
-}
-
-export function removeLines(text: string, targets: number[]): string {
-  const lines = text.split('\n');
-  const targetIndexes = new Set(targets.map((line) => line - 1));
-  return lines.filter((_, index) => !targetIndexes.has(index)).join('\n');
-}
-
-function insertScriptLineInto(lines: string[], t: number, body: string): LineTimeEdit {
   const entry = `${formatScriptTime(t)} ${body}`;
   let insertAt = -1;
   let blockStart = 0;
@@ -123,7 +94,7 @@ function insertScriptLineInto(lines: string[], t: number, body: string): LineTim
     while (insertAt > 0 && lines[insertAt - 1].trim() === '') insertAt--;
   }
   lines.splice(insertAt, 0, entry);
-  return { text: lines.join('\n'), line: insertAt + 1 };
+  return lines.join('\n');
 }
 
 export type ScriptEditPlan =
@@ -160,7 +131,7 @@ export function planLineInsert(
   const [t] = slot;
   return {
     kind: 'edit',
-    text: insertScriptLineInto(scriptText.split('\n'), t, body).text,
+    text: insertScriptLine(scriptText, t, body),
     t,
     nextT: bound?.t,
   };
@@ -224,7 +195,7 @@ export function planMoveGesture(
     }
     const afterMv = events[lastEventIndexAt(events, mvT) + 1];
     const nextT = afterMv && afterMv !== stateEv ? Math.min(afterMv.t, mlT) : mlT;
-    const { text: extended } = insertScriptLineInto(text.split('\n'), mvT, san);
+    const extended = insertScriptLine(text, mvT, san);
     return { kind: 'edit', text: extended, t: mvT, nextT };
   }
 
@@ -240,10 +211,9 @@ export function planMoveGesture(
     if (slots) placed = { brT: slots[0], mvT: slots[1], mlT: slots[2] };
   }
   if (!placed) return { kind: 'conflict', error: NO_VARIATION_ROOM_ERROR };
-  const lines = scriptText.split('\n');
-  insertScriptLineInto(lines, placed.brT, 'br');
-  insertScriptLineInto(lines, placed.mvT, san);
-  const { text } = insertScriptLineInto(lines, placed.mlT, 'ml');
+  const withBranch = insertScriptLine(scriptText, placed.brT, 'br');
+  const withMove = insertScriptLine(withBranch, placed.mvT, san);
+  const text = insertScriptLine(withMove, placed.mlT, 'ml');
   return { kind: 'edit', text, t: placed.mvT, nextT: placed.mlT };
 }
 

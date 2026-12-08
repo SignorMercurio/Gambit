@@ -1,16 +1,11 @@
 import { memo, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { downloadBlob } from '../lib/boardExport';
 import type { BoardOrientation } from '../lib/boardOrientation';
-import type { Clock } from '../lib/clock';
-import { fmtTime, type TimelineEvent } from '../lib/timeline';
-import { InsertMenu } from './InsertMenu';
-import { MoveList } from './MoveList';
+import { fmtTime } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
 import type { NarrationTrack } from './useNarration';
-import type { StructureSnapshot } from '../lib/world';
 
 export type PanelTab = 'script' | 'setup';
-export type ScriptView = 'moves' | 'text';
 
 const editorLabelId = 'script-editor-label';
 const subtitleLabelId = 'subtitle-label';
@@ -117,25 +112,12 @@ type SidePanelProps = {
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
 
-  onInsert: (body: string) => void;
-  clock: Clock;
-
-  scriptView: ScriptView;
-  onScriptView: (view: ScriptView) => void;
   scriptText: string;
   onScriptText: (text: string) => void;
   scriptFileName: string | null;
   canUndo: boolean;
   onUndo: () => void;
   onImportScript: (file: File) => void;
-  events: TimelineEvent[];
-  snapshots: readonly StructureSnapshot[];
-  reachedEventIndex: number;
-  errorLines: ReadonlySet<number>;
-  playing: boolean;
-  onSeek: (t: number) => void;
-  onRetime: (line: number, t: number) => number | null;
-  onDelete: (lines: number[]) => void;
 
   onNewScript: () => void;
   fenText: string;
@@ -165,12 +147,7 @@ type SidePanelProps = {
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
   const [jump, setJump] = useState<LineJump | null>(null);
   const jumpTo = (target: LineJump) => {
-    if (target.field === 'script') {
-      p.onTab('script');
-      p.onScriptView('text');
-    } else {
-      p.onTab('setup');
-    }
+    p.onTab(target.field === 'script' ? 'script' : 'setup');
     setJump({ ...target });
   };
   useLayoutEffect(() => {
@@ -179,7 +156,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
     if (!(el instanceof HTMLTextAreaElement)) return;
     setJump(null);
     revealLine(el, jump.line);
-  }, [jump, p.tab, p.scriptView]);
+  }, [jump, p.tab]);
 
   const onTabKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -232,14 +209,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         id={panelId}
         aria-labelledby={p.tab === 'script' ? scriptTabId : setupTabId}
       >
-        {p.tab === 'script' ? (
-          <>
-            <ScriptPage {...p} />
-            {p.scriptView === 'moves' && <InsertMenu onInsert={p.onInsert} clock={p.clock} />}
-          </>
-        ) : (
-          <SetupPage {...p} />
-        )}
+        {p.tab === 'script' ? <ScriptPage {...p} /> : <SetupPage {...p} />}
         <ErrorsBand {...p} onJump={jumpTo} />
       </div>
     </aside>
@@ -253,24 +223,6 @@ function ScriptPage(p: SidePanelProps) {
         <div className="panel-title-row">
           <h2 className="sr-only" id={editorLabelId}>Script</h2>
           <div className="subtitle-actions">
-            <div className="view-toggle" role="group" aria-label="Script view mode">
-              <button
-                type="button"
-                className="view-btn"
-                aria-pressed={p.scriptView === 'moves'}
-                onClick={() => p.onScriptView('moves')}
-              >
-                Moves
-              </button>
-              <button
-                type="button"
-                className="view-btn"
-                aria-pressed={p.scriptView === 'text'}
-                onClick={() => p.onScriptView('text')}
-              >
-                Text
-              </button>
-            </div>
             {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
             {p.canUndo && (
               <button
@@ -304,36 +256,16 @@ function ScriptPage(p: SidePanelProps) {
             </button>
           </div>
         </div>
-        {p.scriptView === 'text' ? (
-          SYNTAX_HINT
-        ) : (
-          <p className="panel-hint">
-            Drag to move · right-drag arrow · right-click highlight
-          </p>
-        )}
+        {SYNTAX_HINT}
       </div>
-      {p.scriptView === 'moves' ? (
-        <MoveList
-          events={p.events}
-          snapshots={p.snapshots}
-          reachedEventIndex={p.reachedEventIndex}
-          errorLines={p.errorLines}
-          onSeek={p.onSeek}
-          playing={p.playing}
-          labelId={editorLabelId}
-          onRetime={p.onRetime}
-          onDelete={p.onDelete}
-        />
-      ) : (
-        <textarea
-          id={scriptTextId}
-          className="script-textarea"
-          spellCheck={false}
-          value={p.scriptText}
-          aria-labelledby={editorLabelId}
-          onChange={(e) => p.onScriptText(e.target.value)}
-        />
-      )}
+      <textarea
+        id={scriptTextId}
+        className="script-textarea"
+        spellCheck={false}
+        value={p.scriptText}
+        aria-labelledby={editorLabelId}
+        onChange={(e) => p.onScriptText(e.target.value)}
+      />
     </>
   );
 }

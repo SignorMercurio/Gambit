@@ -7,8 +7,6 @@ const {
   nextUndoStack,
   planLineInsert,
   planMoveGesture,
-  removeLines,
-  setLineTime,
 } = await load('/src/lib/scriptEdit.ts');
 const {
   MAX_SAFE_PLAYBACK_SECONDS,
@@ -148,25 +146,6 @@ test("a gesture line lands strictly between mind's-eye events", async () => {
   );
 });
 
-test('removeLines treats its input as a set', async () => {
-  assert.equal(
-    removeLines('[00:01] e4\n[00:02] e5\n[00:03] Nf3', [2, 2]),
-    '[00:01] e4\n[00:03] Nf3',
-  );
-});
-
-test('setLineTime rewrites in place or relocates, and reports the line', async () => {
-  assert.deepEqual(
-    setLineTime('[00:01] hl e4\n[00:02] hl d4', 1, 3),
-    { text: '[00:02] hl d4\n[00:03] hl e4', line: 2 },
-  );
-  assert.deepEqual(
-    setLineTime('  [ 00:01 ]   hl e4  \n[00:03] hl d4', 1, 2),
-    { text: '  [00:02]   hl e4  \n[00:03] hl d4', line: 1 },
-    'an in-place retime preserves indentation and body whitespace',
-  );
-});
-
 test('planners never emit a timestamp the parser rejects', async () => {
   assert.equal(
     planLineInsert([], '', MAX_SCRIPT_TIMESTAMP_SECONDS + 1, 'hl e4').kind,
@@ -178,15 +157,6 @@ test('planners never emit a timestamp the parser rejects', async () => {
     MAX_SCRIPT_TIMESTAMP_SECONDS,
     'defensive timestamp formatting stays inside the authored ceiling',
   );
-});
-
-test('removeLines leaves comments in place', async () => {
-  assert.equal(removeLines('# c\n[1] e4\n# d\n[2] e5', [2]), '# c\n# d\n[2] e5');
-});
-
-test('a free-form retime that breaks structure surfaces as a visible error', async () => {
-  const { text } = setLineTime('[1] e4\n[2] br\n[3] e5\n[4] ml', 4, 1.5);
-  assert.ok(worldFrom(text).scriptErrors.some((e) => e.error === 'ml without matching br'));
 });
 
 test('an edit pushes the text it replaced, Undo pops, and typing clears the stack', async () => {

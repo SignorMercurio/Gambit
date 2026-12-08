@@ -22,7 +22,6 @@ const {
 const {
   annotationColors,
   annotationInk,
-  annotationMarkColors,
   tokens: boardTokens,
 } = await load('/src/lib/tokens.ts');
 const Chess = await load('/src/lib/chess.ts');
@@ -143,20 +142,6 @@ test('the hl ring and the last-move flood differ in form', async () => {
 test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp', async () => {
   assert.equal(contrast('#ffffff', '#000000').toFixed(2), '21.00');
   assert.equal(contrast('#ffffff', '#777777').toFixed(2), '4.48');
-
-  const CHROME_BACKDROPS = {
-    'panel well': '#283045',
-    'variation inset': '#31384c',
-  };
-  for (const [where, backdrop] of Object.entries(CHROME_BACKDROPS)) {
-    for (const [quality, hex] of Object.entries(annotationMarkColors)) {
-      const ratio = contrast(backdrop, hex);
-      assert.ok(
-        ratio >= 4.5,
-        `${quality}'s mark is 13px/700 body text and holds AA on the ${where} (${ratio.toFixed(2)}:1)`,
-      );
-    }
-  }
 
   const cssColor = (rule, property) => {
     const token = rule.match(new RegExp(`${property}:\\s*var\\((--[\\w-]+)\\)`))?.[1];

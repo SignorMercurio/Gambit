@@ -24,7 +24,6 @@ colors:
   clear-marker: "#9b9b9b"
   studio-vermillion: "#cf5d5d"
   error-line: "#ff7b7b"
-  reset-text: "#ff9b9b"
   error-text: "#ffb4b4"
   quality-brilliant: "#1baca6"
   quality-great: "#5c8bb0"

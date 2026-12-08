@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { load } from './support.mjs';
 
 const {
-  currentEventIndex,
   lastEventIndexAt,
   parseScript,
   parseScriptLine,
@@ -98,13 +97,6 @@ test('a timestamp with nothing after it is a timed error, not a missing timestam
   assert.equal(parseScript('[00:99]')[0].error, 'Invalid timestamp');
 });
 
-test('an untimed error never takes the current mark from the line it borrowed from', async () => {
-  const events = parseScript('foo\n[1] e4\nbar\n[00:02 e5\n[3] hl z9');
-  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 0)), -1, 'nothing is reached yet');
-  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 1.5)), 1, 'the move stays current');
-  assert.equal(currentEventIndex(events, lastEventIndexAt(events, 3)), 4, 'a timed error is a stop of its own');
-});
-
 test('a trailing untimed error stays last', async () => {
   const events = parseScript('[1] e4\n[2] e5\n[00:37 e4\nfoo bar');
   assert.deepEqual(events.map((event) => event.line), [1, 2, 3, 4]);
@@ -136,12 +128,11 @@ test('several untimed errors in a row keep script order', async () => {
 test('quality marks split off the SAN and name their badge', async () => {
   assert.deepEqual(splitSanAnnotation('Qxf7#!!'), {
     text: 'Qxf7#',
-    mark: '!!',
     annotation: 'brilliant',
   });
   assert.deepEqual(
     splitSanAnnotation('e4!?'),
-    { text: 'e4!?', mark: null },
+    { text: 'e4!?' },
     'unsupported marks stay intact on the visible invalid SAN',
   );
   for (const [annotation, mark] of Object.entries(ANNOTATION_MARKS)) {

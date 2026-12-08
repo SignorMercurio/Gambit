@@ -7,17 +7,14 @@ import { DEFAULT_SCRIPT, DEFAULT_SUBTITLES } from './lib/defaults';
 import { createClock, useClockValue } from './lib/clock';
 import { moveSoundEnabled } from './lib/moveSound';
 import { getSubtitleEnd, parseSrt } from './lib/subtitles';
-import { TEXT_ENTRY_SELECTOR } from './components/InsertMenu';
 import { PresentationMoves } from './components/PresentationMoves';
-import { SidePanel, type PanelTab, type ScriptView } from './components/SidePanel';
+import { SidePanel, type PanelTab } from './components/SidePanel';
 import { useBoardExport, type BoardExportState } from './components/useBoardExport';
 import { useNarration } from './components/useNarration';
 import {
   nextUndoStack,
   planLineInsert,
   planMoveGesture,
-  removeLines,
-  setLineTime,
   type ScriptEditPlan,
 } from './lib/scriptEdit';
 import { fmtTime, lastEventIndexAt, parseScript } from './lib/timeline';
@@ -51,7 +48,6 @@ const DRAFT_KEYS = {
   subtitles: 'gambit:draft:subtitles',
   fen: 'gambit:draft:start-fen',
   orientation: 'gambit:draft:board-orientation',
-  scriptView: 'gambit:draft:script-view',
   presentPgn: 'gambit:draft:present-pgn',
   moveSound: 'gambit:draft:move-sound',
 } as const;
@@ -61,10 +57,9 @@ const FOOTER_KEYS = [
   '←/→ ±1s',
   'Shift+←/→ ±0.1s',
   'Alt+←/→ prev/next event',
-  '/ insert',
   '⌘/Ctrl+Z undo edit',
   'Esc exit Present',
-  'Click event or marker to seek',
+  'Click marker to seek',
 ];
 
 const PRESENT_IDLE_MS = 2000;
@@ -73,7 +68,8 @@ const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
 const MAX_TEXT_IMPORT_BYTES = 1_000_000;
 
-const SPACE_EXEMPT = `${TEXT_ENTRY_SELECTOR}, select, [role="menu"]`;
+const TEXT_ENTRY_SELECTOR = 'input, textarea, [contenteditable="true"]';
+const SPACE_EXEMPT = `${TEXT_ENTRY_SELECTOR}, select`;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
 
 function saveDraft(key: string, value: string): void {
@@ -147,8 +143,6 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [tab, setTab] = useState<PanelTab>('script');
-  const [scriptViewRaw, setScriptView] = useDraftText(DRAFT_KEYS.scriptView, 'moves');
-  const scriptView: ScriptView = scriptViewRaw === 'text' ? 'text' : 'moves';
   const [present, setPresent] = useState(RENDER_MODE);
   const [presentPgnRaw, setPresentPgn] = useDraftText(DRAFT_KEYS.presentPgn, '0');
   const presentPgn = presentPgnRaw === '1';
@@ -263,9 +257,6 @@ export default function App() {
 
   const { scriptErrors, snapshots, rejectedEventIndexes } = worldBuild;
 
-  const reachedEventIndex = useClockValue(clock, (t) =>
-    present ? -1 : lastEventIndexAt(events, t),
-  );
   const showPresentPgn = present && presentPgn;
   const presentationEventIndex = useClockValue(clock, (t) => {
     if (!showPresentPgn) return -1;
@@ -287,14 +278,6 @@ export default function App() {
     [clock, events],
   );
 
-  const commitScriptEdit = useCallback(
-    (next: string, landT?: number) => {
-      applyScript(next, { undo: 'push' });
-      if (landT != null && !playingRef.current) clock.set(landT);
-    },
-    [clock, applyScript],
-  );
-
   const gestureIsStale = (): boolean => {
     if (scriptTextRef.current === scriptText) return false;
     setScriptEditError(SCRIPT_CHANGED_DURING_GESTURE_ERROR);
@@ -302,20 +285,18 @@ export default function App() {
   };
 
   const applyEditPlan = (plan: ScriptEditPlan) => {
-    if (plan.kind === 'conflict') setScriptEditError(plan.error);
-    else commitScriptEdit(plan.text, landBetween(plan.t, plan.nextT));
+    if (plan.kind === 'conflict') {
+      setScriptEditError(plan.error);
+      return;
+    }
+    applyScript(plan.text, { undo: 'push' });
+    if (!playingRef.current) clock.set(landBetween(plan.t, plan.nextT));
   };
 
   const recordGestureLine = (body: string, time: number) => {
     if (gestureIsStale()) return;
     applyEditPlan(planLineInsert(events, scriptText, time, body));
   };
-
-  const recordGestureLineRef = useLatest(recordGestureLine);
-  const onInsert = useCallback(
-    (body: string) => recordGestureLineRef.current(body, clock.get()),
-    [clock, recordGestureLineRef],
-  );
 
   const onMoveRejected = (from: string, time: number, chessState: Chess.GameState) => {
     const reason = Chess.explainNoMoves(chessState, from);
@@ -349,21 +330,7 @@ export default function App() {
     }
   };
 
-  const onRetimeEvent = useCallback(
-    (line: number, t: number) => {
-      const edit = setLineTime(scriptText, line, t);
-      commitScriptEdit(edit.text);
-      return edit.line;
-    },
-    [scriptText, commitScriptEdit],
-  );
-
   const onNewScript = useCallback(() => applyScript('', { undo: 'push' }), [applyScript]);
-
-  const onDeleteEvents = useCallback(
-    (lines: number[]) => commitScriptEdit(removeLines(scriptText, lines)),
-    [scriptText, commitScriptEdit],
-  );
 
   const pauseToggle = useCallback(() => {
     if (clock.get() >= duration) {
@@ -589,8 +556,6 @@ export default function App() {
           <SidePanel
             tab={tab}
             onTab={setTab}
-            scriptView={scriptView}
-            onScriptView={setScriptView}
             scriptText={scriptText}
             onScriptText={onScriptTextEdit}
             scriptFileName={scriptFileName}
@@ -598,16 +563,6 @@ export default function App() {
             onUndo={undo}
             onImportScript={onImportScript}
             onNewScript={onNewScript}
-            events={events}
-            snapshots={snapshots}
-            reachedEventIndex={reachedEventIndex}
-            errorLines={errorLines}
-            playing={playing}
-            onSeek={seekEvent}
-            onRetime={onRetimeEvent}
-            onDelete={onDeleteEvents}
-            onInsert={onInsert}
-            clock={clock}
             fenText={fenText}
             onFenText={setFenText}
             orientation={orientation}

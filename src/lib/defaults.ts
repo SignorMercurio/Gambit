@@ -1,4 +1,4 @@
-export const DEFAULT_SCRIPT = `# Chess Timeline. Every command: the syntax hint in Text, or + in Moves.
+export const DEFAULT_SCRIPT = `# Chess Timeline. Every command: the syntax hint above the editor.
 # Move annotations: append !! ! ? ?? to any SAN to badge the destination square.
 # Persistent overlays: append \`pin\` to hl or arrow — they stay on
 # screen until the next cl, rs, st, or fen (no auto-fade).
