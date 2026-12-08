@@ -181,3 +181,16 @@ test('the clock readout never formats Infinity or NaN', async () => {
 test('arrow squares are validated before the board sees them', async () => {
   assert.equal(parseScript('[1] arrow a1->z9')[0].error, 'Invalid arrow');
 });
+
+test('a comment is a line that starts with #, and nothing else', async () => {
+  const { isScriptComment } = await load('/src/lib/timeline.ts');
+  const events = parseScript('# note\n  # indented\n\n[0:01] e4\n// aside\n[0:02] e5 # trailing');
+  assert.deepEqual(events.map((e) => [e.line, e.kind ?? e.error]), [
+    [4, 'move'],
+    [5, 'Missing [mm:ss] timestamp'],
+    [6, 'move'],
+  ]);
+  assert.equal(events[2].san, 'e5 # trailing', 'a # after an event is part of the event, not a comment');
+  assert.ok(isScriptComment('  # indented'));
+  assert.ok(!isScriptComment('// aside'));
+});

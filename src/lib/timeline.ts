@@ -23,8 +23,12 @@ const SCRIPT_LINE_RE = new RegExp(String.raw`^(\s*)${TIMESTAMP}(\s*)(\S(?:.*\S)?
 
 const BARE_TIMESTAMP_RE = new RegExp(`^${TIMESTAMP}$`);
 
+export function isScriptComment(line: string): boolean {
+  return line.trimStart().startsWith('#');
+}
+
 function isSkippedLine(raw: string): boolean {
-  return !raw || raw.startsWith('#') || raw.startsWith('//');
+  return !raw || isScriptComment(raw);
 }
 
 type ScriptLine = { t: number; body: string };

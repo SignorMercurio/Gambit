@@ -33,6 +33,9 @@ Open the URL Vite prints (typically http://localhost:5173).
 [mm:ss] ask 3 Which move?   # question card under the board with a 3s countdown (1–30s)
 ```
 
+A line that starts with `#` is a comment. The `#` notes after each command above
+annotate this README; a script line carries no trailing comment.
+
 `rp` replays every successfully applied move before it that is outside all
 `br` / `ml` variations. Each move takes 0.5 seconds unless `rp <seconds>` gives
 a different step: 0.1–10 seconds, written with a leading digit and at most one
