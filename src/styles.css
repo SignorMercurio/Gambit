@@ -29,7 +29,7 @@
 
   --bg: light-dark(#f3f4f7, #15171c);
   --panel: light-dark(#fbfcfd, #1a1d24);
-  --well: light-dark(#e1e4ea, #0c0d11);
+  --well: light-dark(#e1e4ea, #161e35);
   --raised: light-dark(#e9ecf1, #242830);
   --seg-on: light-dark(#fbfcfd, #353b47);
   --line: light-dark(rgba(23, 28, 40, 0.11), rgba(232, 236, 245, 0.09));

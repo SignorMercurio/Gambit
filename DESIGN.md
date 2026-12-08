@@ -42,7 +42,7 @@ colors:
   pin-flow: "#7b869c"
   night-floor: "#15171c"
   night-panel: "#1a1d24"
-  night-well: "#0c0d11"
+  night-well: "#161e35"
   night-raised: "#242830"
   night-selected: "#353b47"
   night-clip: "#34425c"
