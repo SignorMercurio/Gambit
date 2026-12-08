@@ -143,16 +143,22 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
   assert.equal(contrast('#ffffff', '#000000').toFixed(2), '21.00');
   assert.equal(contrast('#ffffff', '#777777').toFixed(2), '4.48');
 
-  const cssColor = (rule, property) => {
+  const cssColors = (rule, property) => {
     const token = rule.match(new RegExp(`${property}:\\s*var\\((--[\\w-]+)\\)`))?.[1];
-    const hex = bareStyles.match(new RegExp(`${token}:\\s*(#[a-fA-F0-9]{6})`))?.[1];
-    assert.ok(hex, `${property} resolves to a palette color`);
-    return hex;
+    const pair = bareStyles.match(
+      new RegExp(`${token}:\\s*light-dark\\((#[a-fA-F0-9]{6}),\\s*(#[a-fA-F0-9]{6})\\)`),
+    );
+    assert.ok(pair, `${property} resolves to a light and a dark palette color`);
+    return pair.slice(1);
   };
-  for (const selector of ['.present-mv.current', ".present-toggle[aria-pressed='true']"]) {
+  for (const selector of ['.present-mv.current']) {
     const rule = cssRule(selector);
-    assert.ok(contrast(cssColor(rule, 'background'), cssColor(rule, 'color')) >= 4.5,
-      `${selector} holds body-text contrast while active`);
+    const fills = cssColors(rule, 'background');
+    const inks = cssColors(rule, 'color');
+    for (const [i, scheme] of ['light', 'dark'].entries()) {
+      assert.ok(contrast(fills[i], inks[i]) >= 4.5,
+        `${selector} holds body-text contrast while active in the ${scheme} scheme`);
+    }
   }
 
   {

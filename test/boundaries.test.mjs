@@ -74,13 +74,13 @@ test('tests load modules or walk the AST, never read TypeScript as text', async 
 });
 
 test('FEN is surfaced only in Setup and the errors band', async () => {
-  const OWNERS = { 'components/SidePanel.tsx': ['SetupPage', 'ErrorsBand'] };
+  const OWNERS = { 'components/SidePanel.tsx': ['SetupPage', 'collectErrorRows'] };
   for (const file of files.filter((f) => f.endsWith('.tsx'))) {
     const source = sources.get(file);
     const visit = (node, owner) => {
       if (ts.isFunctionDeclaration(node) && node.name) owner = node.name.text;
       if ((ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && /\bFEN\b/.test(node.text)) {
-        assert.ok(OWNERS[file]?.includes(owner), `${file} says "${node.text.trim()}" in ${owner ?? 'module scope'}; FEN copy lives in SidePanel's SetupPage or ErrorsBand, never the board, transport, header, or Present`);
+        assert.ok(OWNERS[file]?.includes(owner), `${file} says "${node.text.trim()}" in ${owner ?? 'module scope'}; FEN copy lives in SidePanel's SetupPage or its error rows, never the board, transport, header, or Present`);
       }
       ts.forEachChild(node, (child) => visit(child, owner));
     };

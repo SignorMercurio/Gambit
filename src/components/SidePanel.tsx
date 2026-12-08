@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { downloadBlob } from '../lib/boardExport';
 import type { BoardOrientation } from '../lib/boardOrientation';
-import { fmtTime } from '../lib/timeline';
+import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
 import type { NarrationTrack } from './useNarration';
 
@@ -9,7 +9,6 @@ export type PanelTab = 'script' | 'setup';
 
 const editorLabelId = 'script-editor-label';
 const subtitleLabelId = 'subtitle-label';
-const newScriptHintId = 'new-script-hint';
 const narrationLabelId = 'narration-label';
 const narrationFileInputId = 'narration-file';
 const narrationErrorId = 'narration-error';
@@ -28,13 +27,6 @@ const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
 
 type LineJump = { field: 'script' | 'subtitle'; line: number };
 
-const MIRRORED_STYLES = [
-  'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-  'font-family', 'font-size', 'font-weight', 'font-style', 'line-height',
-  'letter-spacing', 'word-spacing', 'tab-size', 'text-transform',
-  'white-space', 'overflow-wrap', 'word-break',
-];
-
 function revealLine(el: HTMLTextAreaElement, line: number): void {
   const lines = el.value.split('\n');
   const n = Math.min(Math.max(line, 1), lines.length);
@@ -42,22 +34,10 @@ function revealLine(el: HTMLTextAreaElement, line: number): void {
   for (let i = 0; i < n - 1; i++) start += lines[i].length + 1;
   el.focus();
   el.setSelectionRange(start, start + lines[n - 1].length);
-
-  const computed = getComputedStyle(el);
-  const mirror = document.createElement('div');
-  mirror.style.cssText =
-    `position:absolute;left:-99999px;top:0;visibility:hidden;box-sizing:border-box;border:0;width:${el.clientWidth}px`;
-  for (const prop of MIRRORED_STYLES) {
-    mirror.style.setProperty(prop, computed.getPropertyValue(prop));
+  const row = el.previousElementSibling?.children[n - 1];
+  if (row instanceof HTMLElement) {
+    el.scrollTop = row.offsetTop + row.offsetHeight / 2 - el.clientHeight / 2;
   }
-  mirror.textContent = el.value.slice(0, start);
-  const marker = document.createElement('span');
-  marker.textContent = '​';
-  mirror.append(marker);
-  document.body.append(mirror);
-  const centre = marker.offsetTop + marker.offsetHeight / 2;
-  mirror.remove();
-  el.scrollTop = centre - el.clientHeight / 2;
 }
 
 function takeSelectedFile(e: ChangeEvent<HTMLInputElement>): File | null {
@@ -142,6 +122,10 @@ type SidePanelProps = {
   subtitleErrors: readonly LineError[];
   errorsExpanded: boolean;
   onErrorsExpanded: (expanded: boolean) => void;
+
+  lineKinds: ReadonlyMap<number, string>;
+  activeLine: number;
+  activeSubtitleLine: number;
 };
 
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
@@ -158,6 +142,8 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
     revealLine(el, jump.line);
   }, [jump, p.tab]);
 
+  const errorRows = collectErrorRows(p);
+
   const onTabKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -171,58 +157,41 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
 
   return (
     <aside className="side-col">
-      <div
-        className="mode-tabs"
-        role="tablist"
-        aria-orientation="horizontal"
-        aria-label="Side panel mode"
-        onKeyDown={onTabKeyDown}
-      >
-        <button
-          type="button"
-          role="tab"
-          id={scriptTabId}
-          aria-controls={panelId}
-          aria-selected={p.tab === 'script'}
-          tabIndex={p.tab === 'script' ? 0 : -1}
-          className="tab-btn"
-          onClick={() => p.onTab('script')}
+      <div className="panel-title-row">
+        <div
+          className="mode-tabs"
+          role="tablist"
+          aria-orientation="horizontal"
+          aria-label="Side panel mode"
+          onKeyDown={onTabKeyDown}
         >
-          Script
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id={setupTabId}
-          aria-controls={panelId}
-          aria-selected={p.tab === 'setup'}
-          tabIndex={p.tab === 'setup' ? 0 : -1}
-          className="tab-btn"
-          onClick={() => p.onTab('setup')}
-        >
-          Setup
-        </button>
-      </div>
-      <div
-        className="editor"
-        role="tabpanel"
-        id={panelId}
-        aria-labelledby={p.tab === 'script' ? scriptTabId : setupTabId}
-      >
-        {p.tab === 'script' ? <ScriptPage {...p} /> : <SetupPage {...p} />}
-        <ErrorsBand {...p} onJump={jumpTo} />
-      </div>
-    </aside>
-  );
-});
-
-function ScriptPage(p: SidePanelProps) {
-  return (
-    <>
-      <div className="panel-header">
-        <div className="panel-title-row">
-          <h2 className="sr-only" id={editorLabelId}>Script</h2>
-          <div className="subtitle-actions">
+          <button
+            type="button"
+            role="tab"
+            id={scriptTabId}
+            aria-controls={panelId}
+            aria-selected={p.tab === 'script'}
+            tabIndex={p.tab === 'script' ? 0 : -1}
+            className="tab-btn"
+            onClick={() => p.onTab('script')}
+          >
+            Script
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={setupTabId}
+            aria-controls={panelId}
+            aria-selected={p.tab === 'setup'}
+            tabIndex={p.tab === 'setup' ? 0 : -1}
+            className="tab-btn"
+            onClick={() => p.onTab('setup')}
+          >
+            Setup
+          </button>
+        </div>
+        {p.tab === 'script' && (
+          <div className="panel-tools">
             {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
             {p.canUndo && (
               <button
@@ -234,6 +203,15 @@ function ScriptPage(p: SidePanelProps) {
                 Undo
               </button>
             )}
+            <button
+              type="button"
+              className="upload-btn"
+              aria-label="New empty script"
+              disabled={p.scriptText === ''}
+              onClick={p.onNewScript}
+            >
+              New
+            </button>
             <ImportButton
               accept=".gambit,.txt,text/plain"
               label="Import script file"
@@ -255,18 +233,179 @@ function ScriptPage(p: SidePanelProps) {
               Export
             </button>
           </div>
-        </div>
-        {SYNTAX_HINT}
+        )}
+      </div>
+      <div
+        className="editor"
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={p.tab === 'script' ? scriptTabId : setupTabId}
+      >
+        {p.tab === 'script' ? <ScriptPage {...p} /> : <SetupPage {...p} />}
+        <ErrorsBand rows={errorRows} {...p} onJump={jumpTo} />
+      </div>
+    </aside>
+  );
+});
+
+const TIMESTAMP_RE = /^(\s*\[[^\]]*\])(.*)$/;
+const CUE_INDEX_RE = /^\s*\d+\s*$/;
+const CUE_TIME_MARK = '-->';
+const SUBTITLE_PLACEHOLDER = '1\n00:00:01,000 --> 00:00:04,000\nCentral control is established.';
+
+const CodeLine = memo(function CodeLine({
+  no,
+  text,
+  kind,
+  active,
+  stamped,
+}: {
+  no: number;
+  text: string;
+  kind: string | undefined;
+  active: boolean;
+  stamped: boolean;
+}) {
+  const stamp = stamped ? text.match(TIMESTAMP_RE) : null;
+  const bad = kind === 'err';
+  const badStamp = bad && stamped && parseScriptLine(text) === null;
+  return (
+    <div className="code-line" data-no={no} data-kind={kind} data-active={active || undefined}>
+      {stamp ? (
+        <>
+          <span className={badStamp ? 'code-time code-bad' : 'code-time'}>{stamp[1]}</span>
+          <span className={bad && !badStamp ? 'code-body code-bad' : 'code-body'}>{stamp[2]}</span>
+        </>
+      ) : bad ? (
+        <span className="code-body code-bad">{text}</span>
+      ) : (
+        text
+      )}
+    </div>
+  );
+});
+
+const CodeEditor = memo(function CodeEditor({
+  id,
+  text,
+  lines,
+  kinds,
+  onText,
+  labelledBy,
+  placeholder,
+  stamped = false,
+  activeFrom,
+  activeTo,
+}: {
+  id: string;
+  text: string;
+  lines: readonly string[];
+  kinds: readonly (string | undefined)[];
+  onText: (text: string) => void;
+  labelledBy?: string;
+  placeholder?: string;
+  stamped?: boolean;
+  activeFrom: number;
+  activeTo: number;
+}) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const field = textRef.current;
+    const rows = backdropRef.current?.children;
+    const first = rows?.[activeFrom - 1];
+    const last = rows?.[activeTo - 1];
+    if (!field || document.activeElement === field) return;
+    if (!(first instanceof HTMLElement) || !(last instanceof HTMLElement)) return;
+    const top = first.offsetTop;
+    const bottom = last.offsetTop + last.offsetHeight;
+    if (top < field.scrollTop) field.scrollTop = top - first.offsetHeight;
+    else if (bottom > field.scrollTop + field.clientHeight) {
+      field.scrollTop = bottom + last.offsetHeight - field.clientHeight;
+    }
+  }, [activeFrom, activeTo]);
+
+  return (
+    <div className="code-editor">
+      <div className="code-backdrop" ref={backdropRef} aria-hidden="true">
+        {lines.map((line, i) => (
+          <CodeLine
+            key={i}
+            no={i + 1}
+            text={line}
+            kind={kinds[i]}
+            active={i + 1 >= activeFrom && i + 1 <= activeTo}
+            stamped={stamped}
+          />
+        ))}
       </div>
       <textarea
-        id={scriptTextId}
-        className="script-textarea"
+        id={id}
+        ref={textRef}
+        className="code-textarea"
         spellCheck={false}
-        value={p.scriptText}
-        aria-labelledby={editorLabelId}
-        onChange={(e) => p.onScriptText(e.target.value)}
+        value={text}
+        placeholder={placeholder}
+        aria-labelledby={labelledBy}
+        onChange={(e) => onText(e.target.value)}
+        onScroll={(e) => {
+          if (backdropRef.current) backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+        }}
+      />
+    </div>
+  );
+});
+
+function ScriptPage(p: SidePanelProps) {
+  const lines = useMemo(() => p.scriptText.split('\n'), [p.scriptText]);
+  const kinds = useMemo(
+    () => lines.map((text, i) => p.lineKinds.get(i + 1) ?? (isScriptComment(text) ? 'comment' : undefined)),
+    [lines, p.lineKinds],
+  );
+  return (
+    <>
+      <h2 className="sr-only" id={editorLabelId}>Script</h2>
+      {SYNTAX_HINT}
+      <CodeEditor
+        id={scriptTextId}
+        text={p.scriptText}
+        lines={lines}
+        kinds={kinds}
+        onText={p.onScriptText}
+        labelledBy={editorLabelId}
+        stamped
+        activeFrom={p.activeLine}
+        activeTo={p.activeLine}
       />
     </>
+  );
+}
+
+function SubtitleEditor(p: SidePanelProps) {
+  const lines = useMemo(() => p.subtitleText.split('\n'), [p.subtitleText]);
+  const kinds = useMemo(() => {
+    const bad = new Set(p.subtitleErrors.map((er) => er.line));
+    return lines.map((text, i) => {
+      if (bad.has(i + 1)) return 'err';
+      if (text.includes(CUE_TIME_MARK)) return 'time';
+      if (CUE_INDEX_RE.test(text) && lines[i + 1]?.includes(CUE_TIME_MARK)) return 'index';
+      return undefined;
+    });
+  }, [lines, p.subtitleErrors]);
+  let activeTo = p.activeSubtitleLine;
+  while (activeTo > 0 && lines[activeTo]?.trim()) activeTo++;
+  return (
+    <CodeEditor
+      id={subtitleTextId}
+      text={p.subtitleText}
+      lines={lines}
+      kinds={kinds}
+      onText={p.onSubtitleText}
+      placeholder={SUBTITLE_PLACEHOLDER}
+      activeFrom={p.activeSubtitleLine}
+      activeTo={activeTo}
+    />
   );
 }
 
@@ -309,24 +448,6 @@ function SetupPage(p: SidePanelProps) {
           </button>
         </div>
       </div>
-      <div className="orientation-field">
-        <div>
-          <span className="orientation-label">Script</span>
-          <p className="panel-hint" id={newScriptHintId}>
-            Clears the script. Undo (⌘/Ctrl+Z) restores it.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="upload-btn"
-          aria-label="New empty script"
-          aria-describedby={newScriptHintId}
-          disabled={p.scriptText === ''}
-          onClick={p.onNewScript}
-        >
-          New
-        </button>
-      </div>
       <section className="subtitle-editor grow" aria-labelledby={subtitleLabelId}>
         <div className="subtitle-editor-head">
           <label id={subtitleLabelId} htmlFor={subtitleTextId}>Subtitles</label>
@@ -340,14 +461,7 @@ function SetupPage(p: SidePanelProps) {
             />
           </div>
         </div>
-        <textarea
-          id={subtitleTextId}
-          className="subtitle-textarea"
-          spellCheck={false}
-          value={p.subtitleText}
-          onChange={(e) => p.onSubtitleText(e.target.value)}
-          placeholder={'1\n00:00:01,000 --> 00:00:04,000\nCentral control is established.'}
-        />
+        <SubtitleEditor {...p} />
       </section>
       <section className="subtitle-editor" aria-labelledby={narrationLabelId}>
         <div className="subtitle-editor-head">
@@ -378,16 +492,15 @@ function SetupPage(p: SidePanelProps) {
             />
           </div>
         </div>
-        <p className="panel-hint narration-hint">
-          Follows the timeline. Kept with the script across reloads.
-        </p>
       </section>
     </>
   );
 }
 
-function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) {
-  const rows: { tag: string; text: string; id?: string; jump?: LineJump }[] = [];
+type ErrorRow = { tag: string; text: string; id?: string; jump?: LineJump };
+
+function collectErrorRows(p: SidePanelProps): ErrorRow[] {
+  const rows: ErrorRow[] = [];
   if (p.fenError) rows.push({ tag: 'FEN', text: p.fenError, id: fenErrorId });
   if (p.narrationError) rows.push({ tag: 'AUD', text: p.narrationError, id: narrationErrorId });
   if (p.boardExportError) rows.push({ tag: 'PNG', text: p.boardExportError });
@@ -404,6 +517,14 @@ function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) 
   for (const er of p.subtitleErrors) {
     rows.push({ tag: `S${er.line}`, text: er.error, jump: { field: 'subtitle', line: er.line } });
   }
+  return rows;
+}
+
+function ErrorsBand({
+  rows,
+  onJump,
+  ...p
+}: SidePanelProps & { rows: ErrorRow[]; onJump: (target: LineJump) => void }) {
   if (rows.length === 0) return null;
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
@@ -416,7 +537,7 @@ function ErrorsBand(p: SidePanelProps & { onJump: (target: LineJump) => void }) 
               type="button"
               className="err-line err-jump"
               aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
-              onClick={() => p.onJump(row.jump!)}
+              onClick={() => onJump(row.jump!)}
             >
               {row.tag}
             </button>

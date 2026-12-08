@@ -29,17 +29,26 @@ test('breakpoint blocks keep the artifact on its authored track', async () => {
     assert.ok(rules.some((rule) => declaration.test(rule)), message);
   };
 
+  const root = cssRule(':root');
   assert.match(
-    mediaBlock('(min-width: 1241px) and (max-width: 1380px)'),
-    /grid-template-columns:\s*var\(--artifact-fit-width\) minmax\(0,\s*1fr\)/,
-    'the intermediate two-column band flexes the panel, never the artifact',
+    cssRule('.main'),
+    /grid-template-columns:\s*minmax\(0,\s*1fr\) var\(--side-panel-width\)/,
+    'the stage column flexes around the artifact; the panel is the fixed track',
   );
+  const panel = root.match(/--side-panel-width:\s*clamp\((\d+)px,\s*(\d+)vw,\s*(\d+)px\)/);
+  assert.ok(panel, 'the panel width is a clamp this guard can evaluate');
+  const [panelMin, panelVw, panelMax] = panel.slice(1).map(Number);
+  const frame = cssNum(root, '--artifact-width') + 2 * cssNum(root, '--frame-pad');
+  for (const w of axis('width').filter((px) => px > 1240)) {
+    const side = Math.min(panelMax, Math.max(panelMin, (panelVw / 100) * w));
+    assert.ok(w - side >= frame, `at ${w}px the stage column holds the ${frame}px frame beside the panel`);
+  }
   assert.match(
-    mediaBlock('(min-width: 1081px) and (max-height: 999px)'),
+    mediaBlock('(min-width: 1081px) and (max-height: 1018px)'),
     /--artifact-fit-width:\s*640px/,
   );
   assert.match(
-    mediaBlock('(min-width: 1081px) and (max-height: 887px)'),
+    mediaBlock('(min-width: 1081px) and (max-height: 926px)'),
     /--artifact-fit-width:\s*560px/,
   );
   assert.ok(
@@ -48,13 +57,7 @@ test('breakpoint blocks keep the artifact on its authored track', async () => {
   );
   assert.match(cssRule('.app--render'), /--artifact-fit-width:\s*var\(--artifact-width\)/);
   mediaRuleMatches(
-    '(max-width: 760px)',
-    '.app--present .controls',
-    /display:\s*grid/,
-    'present mode restores the mobile transport grid after its desktop flex override',
-  );
-  mediaRuleMatches(
-    '(max-width: 760px)',
+    '(max-width: 860px)',
     '.app--present-pgn .main',
     /grid-template-columns:\s*minmax\(0,\s*var\(--artifact-fit-width\)\)/,
     'the phone PGN stacks instead of crushing the recording artifact beside a fixed panel',
@@ -232,62 +235,81 @@ test('present mode centers the artifact above its floating bar', async () => {
   assert.doesNotMatch(present, /--artifact-fit-width/);
 });
 
-test('the scrub thumb sits on the rail', async () => {
-  {
-    const root = cssRule(':root');
-    const pinRow = cssNum(root, '--tl-pin-row');
-    const rail = cssNum(root, '--tl-rail');
-    const gap = cssNum(root, '--tl-row-gap');
-    const padTop = cssNum(root, '--tl-pad-top');
-    const thumb = cssRule('.playhead-thumb');
-    const thumbSize = cssNum(thumb, 'height');
-    const railCenter = padTop + pinRow + gap + rail / 2;
-
-    const top = thumb.match(/top:\s*calc\(([\s\S]*?)\);/);
-    assert.ok(top, 'the scrub thumb derives its offset instead of hardcoding it');
-    for (const name of ['tl-crown', 'tl-pad-top', 'tl-pin-row', 'tl-row-gap', 'tl-rail']) {
-      assert.ok(
-        top[1].includes(`var(--${name})`),
-        `the thumb offset accounts for --${name}`,
-      );
-    }
-    assert.match(
-      cssRule('.timeline-track'),
-      /grid-template-rows:\s*var\(--tl-pin-row\) var\(--tl-rail\)/,
-      'the ruler rows and the thumb offset read the same tokens',
-    );
-
-    assert.match(cssRule(".marker[data-lane='lower']"), /bottom:\s*0[;\s}]/);
-    const markerBottom = padTop + pinRow;
-    const [, , insetBottom] = cssLengths(cssRule(".marker[data-lane='lower']::before"), 'inset');
+test('each artifact tier fits the studio shell above its height floor', async () => {
+  const root = cssRule(':root');
+  const n = (prop) => cssNum(root, prop);
+  const dockRule = cssRule('.controls');
+  const [padTop, , padBottom] = cssLengths(dockRule, 'padding');
+  const lanes = n('--tl-ruler') + 2 * n('--tl-lane') + n('--tl-cue-lane') + 3 * n('--tl-gap');
+  const dock =
+    1 + padTop + cssNum(cssRule('.play-btn, .ctrl-btn'), 'height') + cssNum(dockRule, 'row-gap') + lanes + padBottom;
+  const chrome = n('--topbar-height') + 2 * n('--frame-pad') + dock;
+  const tiers = [{ artifact: n('--artifact-width'), track: n('--subtitle-track-height') }];
+  const floors = [];
+  for (const region of mediaRegions) {
+    const floor = region.query.match(/^@media \(min-width: 1081px\) and \(max-height: (\d+)px\)$/);
+    if (!floor || !/--artifact-fit-width/.test(region.css)) continue;
+    floors.push(Number(floor[1]));
+    tiers.push({
+      artifact: cssNum(region.css, '--artifact-fit-width'),
+      track: cssNum(region.css, '--subtitle-track-height'),
+    });
+  }
+  assert.equal(floors.length, 2, 'the 640px and 560px tiers are the two height steps');
+  for (const [i, floor] of floors.entries()) {
+    const { artifact, track } = tiers[i];
+    const needed = chrome + artifact + track - n('--board-seam');
     assert.ok(
-      markerBottom - insetBottom <= railCenter - thumbSize / 2,
-      'a pin hit target never covers the scrub thumb it sits above',
-    );
-    assert.match(
-      cssRule('.playhead'),
-      /top:\s*calc\(-1 \* var\(--tl-crown\)\)/,
-      'the playhead strand and the thumb share one crown',
+      needed <= floor + 1,
+      `the ${artifact}px frame needs ${needed}px of viewport, and holds down to ${floor + 1}px`,
     );
   }
+  assert.match(cssRule('.app'), /min-height:\s*100dvh/, 'a viewport shorter than the last tier scrolls the page');
+  assert.doesNotMatch(cssRule('.app'), /[;{\s]height:/, 'the shell never clips the frame to the viewport');
+});
+
+test('the timeline rows and their labels read the same tokens', async () => {
+  const root = cssRule(':root');
+  assert.match(
+    cssRule('.timeline-labels'),
+    /grid-template-rows:\s*var\(--tl-ruler\) var\(--tl-lane\) var\(--tl-lane\) var\(--tl-cue-lane\)/,
+  );
+  assert.match(cssRule('.timeline-labels'), /row-gap:\s*var\(--tl-gap\)/);
+  assert.match(cssRule('.timeline-track'), /row-gap:\s*var\(--tl-gap\)/);
+  assert.match(cssRule('.timeline-ticks'), /[;{\s]height:\s*var\(--tl-ruler\)/);
+  assert.match(cssRule('.timeline-pins'), /[;{\s]height:\s*calc\(2 \* var\(--tl-lane\) \+ var\(--tl-gap\)\)/);
+  assert.match(cssRule('.timeline-cues'), /[;{\s]height:\s*var\(--tl-cue-lane\)/);
+
+  const head = cssRule('.playhead-thumb');
+  assert.match(head, /top:\s*0[;\s}]/, 'the playhead head hangs from the top of the ruler');
+  assert.ok(cssNum(head, 'height') <= cssNum(root, '--tl-ruler'), 'the head stays inside the ruler row');
+  assert.match(head, /width:\s*var\(--tl-head\)/);
+  const strand = cssRule('.playhead');
+  assert.match(strand, /top:\s*0[;\s}]/);
+  assert.match(strand, /bottom:\s*0[;\s}]/, 'the strand crosses every lane');
 });
 
 test('a zoomed ruler keeps its cell and clips nothing it draws', async () => {
   const root = cssRule(':root');
-  assert.doesNotMatch(cssRule('.timeline'), /overflow/, 'at fit the viewport neither scrolls nor clips');
+  const view = cssRule('.timeline');
+  assert.doesNotMatch(view, /overflow/, 'at fit the viewport neither scrolls nor clips');
   const zoomed = cssRule('.timeline[data-zoomed]');
   assert.match(zoomed, /overflow-x:\s*auto/);
   assert.match(zoomed, /scrollbar-width:\s*none/, 'a scrollbar would add to the ruler\'s height');
-  assert.match(zoomed, /padding:\s*var\(--tl-bleed-top\) 8px 2px;/);
-  assert.match(zoomed, /margin:\s*calc\(-1 \* var\(--tl-bleed-top\)\) -8px -2px;/);
-  const bleedTop = cssNum(zoomed, '--tl-bleed-top');
-  const [hitRise] = cssLengths(cssRule(".marker[data-lane='upper']::before"), 'inset');
-  assert.ok(bleedTop >= cssNum(root, '--tl-crown'), 'the crown stays inside the scrollport');
+  assert.match(view, /padding-inline:\s*var\(--tl-bleed\)/);
+  assert.match(view, /margin-inline:\s*calc\(-1 \* var\(--tl-bleed\)\)/, 'the bleed never shifts the track off its cell');
   assert.ok(
-    bleedTop >= -hitRise - cssNum(root, '--tl-pad-top'),
-    'the upper lane keeps its whole hit box',
+    cssNum(root, '--tl-bleed') >= cssNum(root, '--tl-head') / 2,
+    'half the playhead head fits the side bleed',
   );
-  assert.ok(8 >= cssNum(cssRule('.playhead-thumb'), 'width') / 2, 'half the thumb fits the side bleed');
+  assert.match(cssRule('.scrub-input'), /inset:\s*0 calc\(-1 \* var\(--tl-bleed\)\)/);
+  for (const thumb of ['.scrub-input::-webkit-slider-thumb', '.scrub-input::-moz-range-thumb']) {
+    assert.match(
+      cssRule(thumb),
+      /width:\s*calc\(2 \* var\(--tl-bleed\)\)/,
+      'the scrub thumb travels exactly the track, so a press lands on the time under it',
+    );
+  }
   assert.match(
     cssRule('.timeline-track'),
     /width:\s*calc\(var\(--tl-zoom, 1\) \* 100%\)/,
@@ -295,36 +317,33 @@ test('a zoomed ruler keeps its cell and clips nothing it draws', async () => {
   );
 });
 
-test('pin lanes split the pin row and their hit boxes never meet', async () => {
+test('a pin hit box fills its lane and never leaves it', async () => {
   const root = cssRule(':root');
-  const pinRow = cssNum(root, '--tl-pin-row');
   const lane = cssNum(root, '--tl-lane');
-  assert.ok(pinRow - 2 * lane > 0, 'the two pin lanes keep a gap between them');
-  assert.match(cssRule('.marker'), /height:\s*var\(--tl-lane\)/, 'a pin fills its lane');
-  assert.match(cssRule(".marker[data-lane='upper']"), /top:\s*0[;\s}]/);
+  const pin = cssNum(root, '--tl-pin');
+  assert.ok(lane >= 24, 'a lane is the 24px hit floor');
+  assert.ok(cssNum(root, '--tl-gap') > 0, 'the two pin lanes keep a gap between them');
+  assert.match(cssRule('.marker'), /height:\s*var\(--tl-pin\)/);
+  assert.equal(cssNum(cssRule(".marker[data-lane='upper']"), 'top'), (lane - pin) / 2, 'an upper pin centers in its lane');
+  assert.equal(cssNum(cssRule(".marker[data-lane='lower']"), 'bottom'), (lane - pin) / 2, 'a lower pin centers in its lane');
 
   const pinWidth = cssNum(cssRule('.marker'), 'width');
-  const [upTop, upSide, upBottom] = cssLengths(cssRule(".marker[data-lane='upper']::before"), 'inset');
-  const [lowTop, lowSide] = cssLengths(cssRule(".marker[data-lane='lower']::before"), 'inset');
-  assert.ok(
-    lane - upBottom <= pinRow - lane + lowTop,
-    'an upper-lane hit box never reaches into the lower lane',
-  );
-  for (const side of [upSide, lowSide]) {
-    const width = pinWidth - 2 * side;
-    assert.ok(width >= 24, 'a pin hit box is at least 24px wide');
-    assert.ok(width / 2 <= 13, 'a pin snaps a press from at most ~12px away');
-  }
-  assert.ok(lane - upTop - upBottom >= 24, 'the upper-lane hit box clears the 24px floor');
+  const [block, inline] = cssLengths(cssRule('.marker::before'), 'inset');
+  assert.equal(pin - 2 * block, lane, 'the hit box is exactly the lane tall, so it meets neither the ruler nor the other lane');
+  const width = pinWidth - 2 * inline;
+  assert.ok(width >= 24, 'a pin hit box is at least 24px wide');
+  assert.ok(width / 2 <= 13, 'a pin snaps a press from at most ~12px away');
   assert.match(
     cssRule('.marker::before'),
     /transform:\s*scaleY\(calc\(1 \/ var\(--marker-grow, 1\)\)\)/,
     'a growing pin keeps its hit box fixed',
   );
+  const grow = cssNum(cssRule('.marker[data-aim], .marker:focus-visible'), '--marker-grow');
+  assert.ok(pin * grow <= lane, 'an aimed pin grows inside its lane');
 });
 
 test('editor controls keep the 24px hit floor', async () => {
-  const HIT_EXTENSIONS = ['.upload-btn', '.err-jump', '.t-now'];
+  const HIT_EXTENSIONS = ['.upload-btn', '.err-jump', '.t-now', '.zoom-btn'];
   for (const sel of HIT_EXTENSIONS) {
     const rule = bareStyles.match(
       new RegExp(`\\${sel}::before[^{]*\\{[^}]*\\}`),
@@ -367,15 +386,33 @@ test('editor controls keep the 24px hit floor', async () => {
       44,
       'the move-sound toggle reaches the transport\'s 44px hit convention',
     );
+    const [zoomPadBlock] = cssLengths(cssRule('.zoom-btn::before'), 'inset');
+    assert.equal(
+      cssNum(cssRule('.zoom-btn', 'height'), 'height') - 2 * zoomPadBlock,
+      44,
+      'the zoom steppers reach the same 44px hit convention',
+    );
+    assert.equal(
+      cssNum(cssRule('.zoom-slider', 'height'), 'height'),
+      cssNum(cssRule('.zoom-btn', 'height'), 'height'),
+      'the zoom slider is as tall as the steppers beside it',
+    );
     assert.equal(
       cssRules(`.mute-btn[aria-pressed='true']`).length,
       1,
       'the move-sound toggle has exactly one pressed rule',
     );
     assert.match(
-      bareStyles,
-      /\.speed-btn\[aria-pressed='true'\],[^{]*\.mute-btn\[aria-pressed='true'\]\s*\{[^}]*background:\s*var\(--tonal-white-12\)/,
-      'it shares the segmented pressed treatment rather than declaring its own fill',
+      cssRule(`.mute-btn[aria-pressed='true']`),
+      /background:\s*var\(--accent-soft\)/,
+      'an on toggle is accent-tinted, apart from the segmented selector beside it',
+    );
+    const dockRule = cssRule('.controls');
+    const [dockPadTop] = cssLengths(dockRule, 'padding');
+    const overhang = (44 - cssNum(cssRule('.play-btn, .ctrl-btn'), 'height')) / 2;
+    assert.ok(
+      overhang <= Math.min(dockPadTop, cssNum(dockRule, 'row-gap')),
+      'a 44px transport hit box stays inside the dock and off the ruler',
     );
     assert.doesNotMatch(
       bareStyles,
@@ -389,7 +426,7 @@ test('editor controls keep the 24px hit floor', async () => {
     assert.equal(consoleCells.get('transport-prefs'), 'prefs', 'the prefs wrapper names its console cell');
     assert.doesNotMatch(
       bareStyles,
-      /\.(?:play-btn|ctrl-btn|time-readout|timeline|transport-prefs|present-controls)\s*\{[^}]*grid-(?:row|column)/,
+      /\.(?:play-btn|ctrl-btn|time-readout|timeline|timeline-labels|transport-prefs|present-controls)\s*\{[^}]*grid-(?:row|column)/,
       'console children are placed only by their named cell',
     );
     const consoleMaps = [...bareStyles.matchAll(/([^{}]*\.controls)\s*\{([^}]*)\}/g)]
@@ -401,6 +438,7 @@ test('editor controls keep the 24px hit floor', async () => {
       const named = new Set(map[1].match(/[\w-]+/g));
       for (const [child, area] of consoleCells) {
         if (child === 'present-controls' && !selector.includes('.app--present')) continue;
+        if (child === 'timeline-labels' && selector.includes('.app--present')) continue;
         assert.ok(
           named.has(area),
           `${selector.trim()} lays out the console, so its map must name the ${child} cell`,
@@ -412,14 +450,14 @@ test('editor controls keep the 24px hit floor', async () => {
 
 test('Undo grows into reserved space', async () => {
   assert.match(
-    bareStyles,
-    /\.panel-title-row \.import-btn\s*\{[^}]*margin-left:\s*auto/,
-    'Import stays pinned right so a transient Undo cannot shove the row',
+    cssRule('.panel-tools'),
+    /margin-left:\s*auto/,
+    'the file actions are anchored right so a transient Undo cannot shove Import and Export',
   );
   assert.doesNotMatch(
     bareStyles,
-    /\.panel-title-row \.(?:export-btn|undo-btn|subtitle-file)\s*\{[^}]*margin-(?:left|inline)/,
-    'only Import carries the auto margin that pins the file actions right',
+    /\.(?:import-btn|export-btn|undo-btn)\s*\{[^}]*margin-(?:left|inline)/,
+    'only the group carries the auto margin',
   );
 });
 
@@ -510,7 +548,7 @@ test('transitions animate paint, never layout', async () => {
 });
 
 test('text sizes stay on the type ramp', async () => {
-  const ramp = new Set([23, 13, 12.5, 11, 11.5, 10.5, 15]);
+  const ramp = new Set([15, 13, 12.5, 11.5, 11, 10.5]);
   for (const rule of bareStyles.match(/[^{}]+\{[^{}]*font-size:[^{}]*\}/g) ?? []) {
     const selector = rule.slice(0, rule.indexOf('{')).trim();
     for (const [, n] of rule.matchAll(/font-size:\s*([\d.]+)px/g)) {
@@ -533,8 +571,9 @@ test('easing never overshoots: no bounce, no spring', async () => {
   assert.doesNotMatch(bareStyles, /[\s:,]linear\(/, 'a linear() easing is how CSS spells a spring');
 });
 
-test('the display size is set once, on the wordmark', async () => {
-  const display = bareStyles.match(/[^{}]+\{[^{}]*font-size:\s*23px[^{}]*\}/g) ?? [];
-  assert.equal(display.length, 1, 'a larger label uses a larger Headline, not a second Display');
-  assert.equal(display[0].slice(0, display[0].indexOf('{')).trim(), '.app-title');
+test('the wordmark is the largest chrome text', async () => {
+  const wordmark = cssNum(cssRule('.app-title'), 'font-size');
+  for (const [, n] of bareStyles.matchAll(/font-size:\s*([\d.]+)px/g)) {
+    assert.ok(Number(n) <= wordmark, `${n}px text outranks the ${wordmark}px wordmark`);
+  }
 });

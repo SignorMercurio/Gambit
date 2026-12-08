@@ -1,4 +1,3 @@
-import { Fragment, useState } from 'react';
 import { COMMANDS, SYNTAX_GROUPS, type CommandEntry } from '../lib/commands';
 import { useRovingTabIndex } from './useRovingTabIndex';
 
@@ -17,49 +16,35 @@ const TOKEN_GROUPS: readonly (readonly HintToken[])[] = SYNTAX_GROUPS.map((group
   }),
 );
 
-const IDLE_DETAIL = 'Hover a command, or Tab here and use ←/→, to see what it does.';
-
 function SyntaxHint() {
-  const [active, setActive] = useState<HintToken | null>(null);
-  const roving = useRovingTabIndex<HTMLParagraphElement>('button.syntax-token');
+  const roving = useRovingTabIndex<HTMLDivElement>('button.syntax-token');
   return (
     <div className="syntax-hint">
-      <p
+      <div
         ref={roving.ref}
-        className="panel-hint"
+        className="syntax-chips"
         role="toolbar"
         aria-label="Script syntax"
         onFocus={roving.onFocus}
         onKeyDown={roving.onKeyDown}
       >
-        [mm:ss.s]{' '}
-        {TOKEN_GROUPS.map((group, i) => (
-          <Fragment key={group[0].name}>
-            {i > 0 && ' · '}
-            <span className="nowrap">
-              {group.map((t, j) => (
-                <Fragment key={t.name}>
-                  {j > 0 && ' / '}
-                  <button
-                    type="button"
-                    className="syntax-token"
-                    title={t.detail}
-                    data-active={t === active || undefined}
-                    onFocus={() => setActive(t)}
-                    onPointerEnter={() => setActive(t)}
-                    onClick={() => setActive(t)}
-                  >
-                    {t.name}
-                  </button>
-                </Fragment>
-              ))}
-            </span>
-          </Fragment>
+        <span className="syntax-time">[mm:ss.s]</span>
+        {TOKEN_GROUPS.map((group) => (
+          <span key={group[0].name} className="syntax-group">
+            {group.map((t) => (
+              <button
+                type="button"
+                key={t.name}
+                className="syntax-token"
+                data-detail={t.detail}
+                aria-description={t.detail}
+              >
+                {t.name}
+              </button>
+            ))}
+          </span>
         ))}
-      </p>
-      <p className="panel-hint syntax-detail" aria-hidden="true">
-        {active ? active.detail : IDLE_DETAIL}
-      </p>
+      </div>
     </div>
   );
 }

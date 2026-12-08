@@ -5,15 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Gambit: Chess Timeline</title>
     <meta name="description" content="A deterministic, recordable chess board driven by a small timestamped script." />
-    <!-- Dark-only UI: native scrollbars and form controls follow it too. -->
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0f1525" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfcfd" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1d24" />
     <link rel="icon" type="image/svg+xml" href="/gambit-mark.svg" />
-    <!-- Self-hosted variable fonts (see @font-face in src/styles.css).
-         Preloaded so text renders in the right voice on first paint;
-         crossorigin is required for font preloads even same-origin. -->
     <link rel="preload" href="/fonts/schibsted-grotesk-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/lilex-var.woff2" as="font" type="font/woff2" crossorigin>
+    <script>
+      try {
+        var theme = new URLSearchParams(location.search).has('render')
+          ? 'dark'
+          : localStorage.getItem('gambit:theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

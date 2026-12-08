@@ -1,12 +1,13 @@
-import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { BoardColumn } from './components/BoardColumn';
 import { BOARD_EXPORT_SIZE } from './lib/boardExport';
 import type { BoardOrientation } from './lib/boardOrientation';
+import type { MarkerKind } from './lib/tokens';
 import * as Chess from './lib/chess';
 import { DEFAULT_SCRIPT, DEFAULT_SUBTITLES } from './lib/defaults';
 import { createClock, useClockValue } from './lib/clock';
 import { moveSoundEnabled } from './lib/moveSound';
-import { getSubtitleEnd, parseSrt } from './lib/subtitles';
+import { getActiveSubtitle, getSubtitleEnd, parseSrt } from './lib/subtitles';
 import { PresentationMoves } from './components/PresentationMoves';
 import { SidePanel, type PanelTab } from './components/SidePanel';
 import { useBoardExport, type BoardExportState } from './components/useBoardExport';
@@ -29,6 +30,7 @@ import {
   type TransportKey,
 } from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
+import { THEME_KEY, THEMES, parseTheme, themeAttribute, type Theme } from './lib/theme';
 
 const EXPORT_LABELS: Record<BoardExportState['status'], string> = {
   idle: 'Export PNG',
@@ -43,6 +45,38 @@ const EXPORT_GLYPHS: Record<BoardExportState['status'], string> = {
   error: '!',
 };
 
+const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' };
+const themeIcon = (shape: React.ReactNode) => (
+  <svg
+    viewBox="0 0 24 24"
+    width="14"
+    height="14"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {shape}
+  </svg>
+);
+const THEME_ICONS: Record<Theme, React.ReactElement> = {
+  system: themeIcon(
+    <>
+      <rect x="3" y="4.5" width="18" height="12" rx="2" />
+      <path d="M8.5 20h7M12 16.5V20" />
+    </>,
+  ),
+  light: themeIcon(
+    <>
+      <circle cx="12" cy="12" r="3.6" />
+      <path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6" />
+    </>,
+  ),
+  dark: themeIcon(<path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z" />),
+};
+
 const DRAFT_KEYS = {
   script: 'gambit:draft:script',
   subtitles: 'gambit:draft:subtitles',
@@ -51,16 +85,6 @@ const DRAFT_KEYS = {
   presentPgn: 'gambit:draft:present-pgn',
   moveSound: 'gambit:draft:move-sound',
 } as const;
-
-const FOOTER_KEYS = [
-  'Space play/pause',
-  '←/→ ±1s',
-  'Shift+←/→ ±0.1s',
-  'Alt+←/→ prev/next event',
-  '⌘/Ctrl+Z undo edit',
-  'Esc exit Present',
-  'Click marker to seek',
-];
 
 const PRESENT_IDLE_MS = 2000;
 
@@ -148,6 +172,13 @@ export default function App() {
   const presentPgn = presentPgnRaw === '1';
   const [moveSoundRaw, setMoveSoundDraft] = useDraftText(DRAFT_KEYS.moveSound, '1');
   const moveSoundOn = moveSoundEnabled(moveSoundRaw);
+  const [themeRaw, setTheme] = useDraftText(THEME_KEY, 'system');
+  const theme = parseTheme(themeRaw);
+  useLayoutEffect(() => {
+    const forced = themeAttribute(theme, RENDER_MODE);
+    if (forced) document.documentElement.dataset.theme = forced;
+    else delete document.documentElement.dataset.theme;
+  }, [theme]);
   const [chromeHidden, setChromeHidden] = useState(false);
   const chromeHiddenRef = useLatest(chromeHidden);
   const scriptTextRef = useLatest(scriptText);
@@ -267,6 +298,19 @@ export default function App() {
   const errorLines = useMemo(
     () => new Set(scriptErrors.map((er) => er.line)),
     [scriptErrors],
+  );
+
+  const lineKinds = useMemo(() => {
+    const kinds = new Map<number, MarkerKind>();
+    for (const e of events) {
+      kinds.set(e.line, 'error' in e || errorLines.has(e.line) ? 'err' : e.kind);
+    }
+    return kinds;
+  }, [events, errorLines]);
+  const activeLine = useClockValue(clock, (t) => events[lastEventIndexAt(events, t)]?.line ?? 0);
+  const activeSubtitleLine = useClockValue(
+    clock,
+    (t) => getActiveSubtitle(subtitleCues, t)?.line ?? 0,
   );
 
   const seekEvent = useCallback(
@@ -461,12 +505,25 @@ export default function App() {
           <div className="logo" aria-hidden="true">
             <img src="/gambit-mark.svg" alt="" />
           </div>
-          <div>
-            <h1 className="app-title">Gambit</h1>
-            <div className="app-sub">Chess timeline renderer</div>
-          </div>
+          <h1 className="app-title">Gambit</h1>
+          <span className="app-sub">Chess timeline renderer</span>
         </div>
         <div className="header-actions">
+          <div className="theme-toggle" role="group" aria-label="Theme">
+            {THEMES.map((t) => (
+              <button
+                type="button"
+                key={t}
+                className="theme-btn"
+                aria-pressed={theme === t}
+                aria-label={`${THEME_LABELS[t]} theme`}
+                onClick={() => setTheme(t)}
+              >
+                {THEME_ICONS[t]}
+                <span className="theme-label">{THEME_LABELS[t]}</span>
+              </button>
+            ))}
+          </div>
           <button
             {...exportButtonProps}
             className="present-btn export-board-btn"
@@ -496,7 +553,7 @@ export default function App() {
           events={events}
           asks={asks}
           worldBuild={worldBuild}
-          errorLines={errorLines}
+          lineKinds={lineKinds}
           subtitleCues={subtitleCues}
           duration={duration}
           orientation={orientation}
@@ -582,35 +639,14 @@ export default function App() {
             subtitleImportError={subtitleImportError}
             scriptErrors={scriptErrors}
             subtitleErrors={subtitleResult.errors}
+            lineKinds={lineKinds}
+            activeLine={activeLine}
+            activeSubtitleLine={activeSubtitleLine}
             errorsExpanded={errorsExpanded}
             onErrorsExpanded={setErrorsExpanded}
           />
         )}
       </main>
-
-      {!present && (
-        <footer className="footer">
-          {FOOTER_KEYS.map((k) => (
-            <Fragment key={k}>
-              <span className="nowrap">{k}</span>
-              {' · '}
-            </Fragment>
-          ))}
-          <span>
-            {'Pieces: '}
-            <a
-              href="https://github.com/lichess-org/lila/tree/master/public/piece/staunty"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Staunty by sadsnake1
-            </a>
-            {' (modified)'}
-            {' · '}
-            <a href="/licenses/LICENSE-pieces.txt">CC BY-NC-SA 4.0</a>
-          </span>
-        </footer>
-      )}
     </div>
   );
 }

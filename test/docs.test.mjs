@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import ts from 'typescript';
 import { load } from './support.mjs';
 
 const repo = new URL('..', import.meta.url).pathname;
@@ -28,14 +27,11 @@ test('third-party assets travel with their licenses and credits', async () => {
   assert.ok(existsSync(join(repo, 'public/licenses/LICENSE-fonts.txt')));
   assert.ok(existsSync(join(repo, 'public/licenses/LICENSE-chess.js.txt')));
   assert.match(await read('README.md'), /Staunty[^]{0,40}sadsnake1/, 'README credits the Staunty pieces');
-  const app = ts.createSourceFile('App.tsx', await read('src/App.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const jsxText = [];
-  const visit = (node) => {
-    if (ts.isJsxText(node)) jsxText.push(node.text.trim());
-    ts.forEachChild(node, visit);
-  };
-  visit(app);
-  assert.ok(jsxText.includes('Staunty by sadsnake1'), 'the footer credits the Staunty pieces');
+  assert.match(
+    await read('public/licenses/LICENSE-pieces.txt'),
+    /Author:\s+sadsnake1/,
+    'the notice shipped with the pieces names their author',
+  );
   assert.doesNotMatch(await read('index.html'), /fonts\.(?:googleapis|gstatic)|use\.typekit/, 'fonts are self-hosted');
 });
 

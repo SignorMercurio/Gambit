@@ -24,29 +24,29 @@ test('every parser kind is in the catalogue', async () => {
 });
 
 test('the syntax hint names every kind exactly once', async () => {
-  const line = renderToStaticMarkup(SYNTAX_HINT).match(/<p class="panel-hint"[^>]*>([\s\S]*?)<\/p>/);
-  assert.ok(line, 'the hint renders its syntax line');
-  const hint = decodeEntities(line[1].replace(/<[^>]*>/g, ''));
+  const bar = renderToStaticMarkup(SYNTAX_HINT).match(/<div class="syntax-chips"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(bar, 'the hint renders its chip bar');
+  const text = (html) => decodeEntities(html.replace(/<[^>]*>/g, ''));
+  assert.ok(text(bar[1]).startsWith('[mm:ss.s]'), 'the bar leads with the timestamp shape');
+  const groups = [...bar[1].matchAll(/<span class="syntax-group">([\s\S]*?)<\/span>/g)].map(([, group]) =>
+    [...group.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map(([, name]) => text(name)),
+  );
+  const names = groups.flat();
   for (const c of COMMANDS) {
     const name = c.token === '->' ? c.syntax : c.token;
     assert.ok(name, `${c.kind} has a name to print`);
     assert.equal(
-      hint.split(name).length - 1,
+      names.filter((n) => n === name).length,
       1,
-      `the syntax line names ${c.kind} exactly once, as \`${name}\``,
+      `the chip bar names ${c.kind} exactly once, as \`${name}\``,
     );
   }
-  assert.doesNotMatch(hint, /(?<![\w>])->(?![\w])/, 'the arrow is shown as a move, not as bare punctuation');
-  assert.ok(hint.startsWith('[mm:ss.s] '), 'the line leads with the timestamp shape');
-  assert.deepEqual(
-    hint.slice('[mm:ss.s] '.length).split(' · '),
-    SYNTAX_GROUPS.map((g) => g.join(' / ')),
-    'every group renders, joined as a pair or standing alone',
-  );
+  assert.ok(!names.includes('->'), 'the arrow is shown as a move, not as bare punctuation');
+  assert.deepEqual(groups, SYNTAX_GROUPS, 'every group renders, joined as a pair or standing alone');
 });
 
 test('every name in the syntax hint explains itself from the catalogue', async () => {
-  const titles = [...renderToStaticMarkup(SYNTAX_HINT).matchAll(/<button[^>]*\btitle="([^"]*)"/g)]
+  const titles = [...renderToStaticMarkup(SYNTAX_HINT).matchAll(/<button[^>]*\bdata-detail="([^"]*)"/g)]
     .map((m) => decodeEntities(m[1]));
   assert.equal(titles.length, COMMANDS.length, 'one explained name per catalogued command');
   for (const c of COMMANDS) {

@@ -17,7 +17,7 @@ import {
 } from '../lib/playback';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
-import { markerColors, markerForms, markerLanes } from '../lib/tokens';
+import { markerColors, markerForms, markerLanes, type MarkerKind } from '../lib/tokens';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
@@ -61,6 +61,26 @@ const REWIND_GLYPH = (
 );
 
 const SPEEDS = [0.5, 1, 2, 4];
+
+const zoomGlyph = (sign: React.ReactNode) => (
+  <svg
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <circle cx="10.8" cy="10.8" r="6.3" />
+    <path d="m15.5 15.5 4.5 4.5" />
+    {sign}
+  </svg>
+);
+const ZOOM_OUT_GLYPH = zoomGlyph(<path d="M8.3 10.8h5" />);
+const ZOOM_IN_GLYPH = zoomGlyph(<path d="M8.3 10.8h5M10.8 8.3v5" />);
+const ZOOM_MAX_INDEX = TIMELINE_ZOOMS.length - 1;
 
 function syncEdges(view: HTMLElement) {
   view.toggleAttribute('data-more-start', view.scrollLeft > 1);
@@ -177,7 +197,7 @@ type BoardColumnProps = {
   events: TimelineEvent[];
   asks: TimelineEvent[];
   worldBuild: WorldBuild;
-  errorLines: ReadonlySet<number>;
+  lineKinds: ReadonlyMap<number, MarkerKind>;
   subtitleCues: SubtitleCue[];
   duration: number;
   orientation: BoardOrientation;
@@ -198,7 +218,7 @@ type BoardColumnProps = {
 
 export function BoardColumn(p: BoardColumnProps) {
   const { clock, events, duration, speed, moveSoundOn, onSpeed, onToggleMoveSound, onSeek } = p;
-  const { errorLines, subtitleCues, asks } = p;
+  const { lineKinds, subtitleCues, asks } = p;
   const time = useClockTime(clock);
 
   const worldFrame = worldFrameAtTime(p.worldBuild, events, time);
@@ -307,6 +327,27 @@ export function BoardColumn(p: BoardColumnProps) {
     ),
     [duration, zoom],
   );
+  const cueLane = useMemo(
+    () => (
+      <div className="timeline-cues" aria-hidden="true">
+        {subtitleCues.map((cue, i) => (
+          <div
+            key={i}
+            className="timeline-cue"
+            data-active={cue === activeSubtitle || undefined}
+            style={{
+              left: `${(cue.start / duration) * 100}%`,
+              width: `${((cue.end - cue.start) / duration) * 100}%`,
+            }}
+          >
+            <span>{cue.text.split('\n')[0]}</span>
+          </div>
+        ))}
+      </div>
+    ),
+    [subtitleCues, duration, activeSubtitle],
+  );
+  const zoomIndex = TIMELINE_ZOOMS.indexOf(zoom);
   const transportPrefs = useMemo(
     () => (
       <div className="transport-prefs">
@@ -333,21 +374,42 @@ export function BoardColumn(p: BoardColumnProps) {
         >
           SFX
         </button>
-        <button
-          type="button"
-          className="mute-btn"
-          aria-pressed={zoom > 1}
-          aria-label={`Timeline zoom, ${zoom}×`}
-          title={`Timeline zoom ${zoom}× (Ctrl/⌘+scroll on the ruler)`}
-          onClick={() =>
-            zoomTo(TIMELINE_ZOOMS[(TIMELINE_ZOOMS.indexOf(zoom) + 1) % TIMELINE_ZOOMS.length])
-          }
-        >
-          Zoom
-        </button>
+        <div className="zoom-control" role="group" aria-label="Timeline zoom">
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="Zoom timeline out"
+            disabled={zoomIndex === 0}
+            onClick={() => zoomTo(TIMELINE_ZOOMS[zoomIndex - 1])}
+          >
+            {ZOOM_OUT_GLYPH}
+          </button>
+          <input
+            type="range"
+            className="zoom-slider"
+            min={0}
+            max={ZOOM_MAX_INDEX}
+            step={1}
+            value={zoomIndex}
+            aria-label="Timeline zoom"
+            aria-valuetext={`${zoom}×`}
+            title={`Timeline zoom ${zoom}× (Ctrl/⌘+scroll on the ruler)`}
+            style={{ '--zoom-at': zoomIndex / ZOOM_MAX_INDEX } as CSSProperties}
+            onChange={(e) => zoomTo(TIMELINE_ZOOMS[Number(e.target.value)])}
+          />
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="Zoom timeline in"
+            disabled={zoomIndex === ZOOM_MAX_INDEX}
+            onClick={() => zoomTo(TIMELINE_ZOOMS[zoomIndex + 1])}
+          >
+            {ZOOM_IN_GLYPH}
+          </button>
+        </div>
       </div>
     ),
-    [speed, moveSoundOn, onSpeed, onToggleMoveSound, zoom, zoomTo],
+    [speed, moveSoundOn, onSpeed, onToggleMoveSound, zoom, zoomIndex, zoomTo],
   );
 
   const playState: PlayState = p.playing ? 'pause' : time >= duration ? 'replay' : 'play';
@@ -391,7 +453,7 @@ export function BoardColumn(p: BoardColumnProps) {
         }}
       >
         {events.map((e, i) => {
-          const kind = 'error' in e || errorLines.has(e.line) ? 'err' : e.kind;
+          const kind = lineKinds.get(e.line) ?? 'err';
           const isErr = kind === 'err';
           return (
             <button
@@ -416,40 +478,43 @@ export function BoardColumn(p: BoardColumnProps) {
         })}
       </div>
     );
-  }, [events, errorLines, duration, onSeek, pinsRoving]);
+  }, [events, lineKinds, duration, onSeek, pinsRoving]);
 
   return (
     <div className="board-col">
-      <Board
-        boardRef={p.boardRef}
-        positions={world.positions}
-        lastMove={world.lastMove}
-        highlights={world.highlights}
-        arrows={world.arrows}
-        captureFlash={world.lastCapture}
-        check={world.check}
-        mind={world.mind}
-        revealedAt={world.revealedAt}
-        time={time}
-        orientation={p.orientation}
-        interactive={p.editable && worldFrame.replaySourceEventIndex === null}
-        chessState={world.chessState}
-        onMoveRejected={(from) => p.onMoveRejected(from, time, world.chessState)}
-        onMoveGesture={(from, to) => p.onMoveGesture(from, to, time, world.chessState)}
-        onArrowGesture={(from, to) => p.onGestureLine(`${from}->${to}`, time)}
-        onHighlightGesture={(sq) => p.onGestureLine(`hl ${sq}`, time)}
-      />
+      <div className="stage">
+        <div className="stage-frame">
+          <Board
+            boardRef={p.boardRef}
+            positions={world.positions}
+            lastMove={world.lastMove}
+            highlights={world.highlights}
+            arrows={world.arrows}
+            captureFlash={world.lastCapture}
+            check={world.check}
+            mind={world.mind}
+            revealedAt={world.revealedAt}
+            time={time}
+            orientation={p.orientation}
+            interactive={p.editable && worldFrame.replaySourceEventIndex === null}
+            chessState={world.chessState}
+            onMoveRejected={(from) => p.onMoveRejected(from, time, world.chessState)}
+            onMoveGesture={(from, to) => p.onMoveGesture(from, to, time, world.chessState)}
+            onArrowGesture={(from, to) => p.onGestureLine(`${from}->${to}`, time)}
+            onHighlightGesture={(sq) => p.onGestureLine(`hl ${sq}`, time)}
+          />
 
-      <div
-        className={`subtitle-strip ${activeAsk ? 'is-ask' : activeSubtitle ? '' : 'is-empty'} ${
-          subtitleCues.length === 0 && asks.length === 0 ? 'no-track' : ''
-        }`}
-        style={activeAsk ? ({ '--ask-ink': markerColors.ask } as CSSProperties) : undefined}
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {activeAsk ? <AskCard ask={activeAsk} time={time} /> : <p>{activeSubtitleText}</p>}
-        {subtitleSizer}
+          <div
+            className={`subtitle-strip ${activeAsk ? 'is-ask' : ''} ${
+              subtitleCues.length === 0 && asks.length === 0 ? 'no-track' : ''
+            }`}
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {activeAsk ? <AskCard ask={activeAsk} time={time} /> : <p>{activeSubtitleText}</p>}
+            {subtitleSizer}
+          </div>
+        </div>
       </div>
 
       <div className="controls" role="group" aria-label="Playback controls">
@@ -472,6 +537,13 @@ export function BoardColumn(p: BoardColumnProps) {
 
         <TimeReadout clock={clock} nowText={currentTimeText} totText={durationText} duration={duration} />
 
+        <div className="timeline-labels" aria-hidden="true">
+          <span />
+          <span>Marks</span>
+          <span>Moves</span>
+          <span>Subtitles</span>
+        </div>
+
         <div
           className="timeline"
           ref={viewRef}
@@ -483,11 +555,9 @@ export function BoardColumn(p: BoardColumnProps) {
             ref={trackRef}
             style={{ '--tl-zoom': zoom } as CSSProperties}
           >
-          {timelinePins}
-          <div className="timeline-rail">
-            <div className="scrub-fill" style={{ width: `${(time / duration) * 100}%` }} />
-          </div>
           {tickRow}
+          {timelinePins}
+          {cueLane}
           <div
             className="playhead"
             style={{ left: `${(time / duration) * 100}%` }}

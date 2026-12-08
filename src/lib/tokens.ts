@@ -1,21 +1,27 @@
 import type { MoveAnnotation, ParsedEvent } from './timeline';
 export type MarkerKind = ParsedEvent['kind'] | 'err';
 const MARKUP_AMBER = '#f0b429';
+const ink = (light: string, dark: string) => `light-dark(${light}, ${dark})`;
+const PIN_MOVE = ink('#3a64a0', '#5d8fc9');
+const PIN_AMBER = ink('#c28100', MARKUP_AMBER);
+const PIN_QUIET = ink('#6b7596', '#9b9b9b');
+const PIN_FLOW = ink('#7b869c', '#c8d0e6');
+const PIN_RESET = '#cf5d5d';
 export const markerColors: Record<MarkerKind, string> = {
-  move: '#5d8fc9',
-  highlight: MARKUP_AMBER,
-  arrow: '#f08c2e',
-  clear: '#9b9b9b',
-  reset: '#cf5d5d',
-  start: '#cf5d5d',
-  fen: '#cf5d5d',
-  err: '#cf5d5d',
-  branch: '#c8d0e6',
-  mainline: '#c8d0e6',
-  replay: '#5d8fc9',
-  mind: '#9b9b9b',
-  reveal: '#9b9b9b',
-  ask: MARKUP_AMBER,
+  move: PIN_MOVE,
+  highlight: PIN_AMBER,
+  arrow: ink('#d2601a', '#f08c2e'),
+  clear: PIN_QUIET,
+  reset: PIN_RESET,
+  start: PIN_RESET,
+  fen: PIN_RESET,
+  err: PIN_RESET,
+  branch: PIN_FLOW,
+  mainline: PIN_FLOW,
+  replay: PIN_MOVE,
+  mind: PIN_QUIET,
+  reveal: PIN_QUIET,
+  ask: PIN_AMBER,
 };
 
 type PinForm = 'bar' | 'capsule' | 'hollow' | 'pennant' | 'stack';
@@ -68,7 +74,7 @@ export const tokens = {
 
   boardLastMoveOnLight: 'rgba(255, 213, 79, 0.42)',
   boardLastMoveOnDark: 'rgba(255, 213, 79, 0.72)',
-  boardHighlightRing: markerColors.highlight,
+  boardHighlightRing: MARKUP_AMBER,
   boardArrow: 'rgba(255, 170, 60, 0.85)',
   boardCheckCenter: 'rgba(207, 93, 93, 0.95)',
   boardCheckMid: 'rgba(207, 93, 93, 0.55)',
