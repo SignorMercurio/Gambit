@@ -5,13 +5,9 @@ import { load, worldWithEvents } from './support.mjs';
 const { createClock } = await load('/src/lib/clock.ts');
 const { installRenderHandle } = await load('/src/lib/renderMode.ts');
 
-test('seek reports a landing by the live click rule', async (t) => {
+test('seek reports a landing by the live click rule', (t) => {
   globalThis.window = globalThis;
-  globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
-  t.after(() => {
-    delete globalThis.window;
-    delete globalThis.requestAnimationFrame;
-  });
+  t.after(() => delete globalThis.window);
 
   const { events, world } = worldWithEvents('[1] e4\n[2] e5\n[3] hl e4\n[4] rs\n[5] Nf3');
   const clock = createClock();
@@ -19,8 +15,7 @@ test('seek reports a landing by the live click rule', async (t) => {
   const { seek, duration } = globalThis.gambitRender;
 
   assert.equal(duration(), 5);
-  const landings = [];
-  for (const time of [0, 1, 1.5, 2.2, 3.5, 4.5, 5]) landings.push(await seek(time));
+  const landings = [0, 1, 1.5, 2.2, 3.5, 4.5, 5].map((time) => seek(time));
   assert.deepEqual(
     landings,
     [false, true, false, true, false, false, true],

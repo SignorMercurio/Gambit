@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import type { Clock } from './clock';
 import { moveSoundKey, shouldPlayMoveSound } from './moveSound';
 import type { TimelineEvent } from './timeline';
@@ -10,7 +11,7 @@ type RenderSource = { events: TimelineEvent[]; worldBuild: WorldBuild; duration:
 
 type RenderHandle = {
   duration(): number;
-  seek(time: number): Promise<boolean>;
+  seek(time: number): boolean;
 };
 
 declare global {
@@ -18,8 +19,6 @@ declare global {
     gambitRender?: RenderHandle;
   }
 }
-
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 export function installRenderHandle(clock: Clock, source: () => RenderSource): () => void {
   const moveKeyAt = (time: number) => {
@@ -29,13 +28,11 @@ export function installRenderHandle(clock: Clock, source: () => RenderSource): (
   let previous = moveKeyAt(clock.get());
   window.gambitRender = {
     duration: () => source().duration,
-    async seek(time) {
-      clock.set(time);
+    seek(time) {
+      flushSync(() => clock.set(time));
       const key = moveKeyAt(time);
       const landed = shouldPlayMoveSound(previous, key, true);
       previous = key;
-      await nextFrame();
-      await nextFrame();
       return landed;
     },
   };

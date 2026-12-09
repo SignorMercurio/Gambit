@@ -3,7 +3,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -16,6 +16,8 @@ const CHROME_CANDIDATES = [
 ];
 const CLICK_VOLUME = 0.5;
 const AUDIO_RATE = 48000;
+const CHUNK_FRAMES = 250;
+const WORKERS = Math.max(2, availableParallelism() >> 1);
 
 const { values: opt } = parseArgs({
   options: {
@@ -86,7 +88,7 @@ async function connect(wsUrl) {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
-  return { send, evaluate, close: () => ws.close() };
+  return { send, evaluate };
 }
 
 async function waitFor(page, expression, what, ms = 20_000) {
@@ -109,24 +111,24 @@ async function launchBrowser(profile) {
       '--no-default-browser-check',
       '--hide-scrollbars',
       '--mute-audio',
-      'about:blank',
     ],
     { stdio: 'ignore' },
   );
   const portFile = join(profile, 'DevToolsActivePort');
   const until = Date.now() + 15_000;
-  while (!existsSync(portFile)) {
+  let endpoint;
+  while (!(endpoint = await readFile(portFile, 'utf8').catch(() => '')).includes('/devtools/browser/')) {
     if (Date.now() > until) throw new Error('browser did not start');
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 50));
   }
-  const port = (await readFile(portFile, 'utf8')).split('\n')[0].trim();
-  while (true) {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = targets.find((t) => t.type === 'page');
-    if (page) return { proc, page: await connect(page.webSocketDebuggerUrl) };
-    if (Date.now() > until) throw new Error('browser opened no page');
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  const [port, path] = endpoint.split('\n');
+  const origin = `ws://127.0.0.1:${port.trim()}`;
+  const control = await connect(origin + path.trim());
+  const openPage = async () => {
+    const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', newWindow: true });
+    return connect(`${origin}/devtools/page/${targetId}`);
+  };
+  return { proc, openPage };
 }
 
 function run(cmd, args) {
@@ -151,12 +153,11 @@ async function writeClickTrack(clickTimes, seconds, file) {
 }
 
 const work = await mkdtemp(join(tmpdir(), 'gambit-render-'));
-const { proc: browser, page } = await launchBrowser(join(work, 'profile'));
+const { proc: browser, openPage } = await launchBrowser(join(work, 'profile'));
 try {
   const width = Number(opt.width);
   const height = Number(opt.height);
   const scale = Number(opt.scale);
-  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
 
   const drafts = {
     'gambit:draft:script': await readFile(opt.script, 'utf8'),
@@ -167,69 +168,114 @@ try {
     'gambit:draft:move-sound': '0',
   };
   if (!opt.fen) delete drafts['gambit:draft:start-fen'];
-  await page.send('Page.enable');
-  await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(drafts)})) localStorage.setItem(k, v);`,
-  });
   const renderUrl = new URL(opt.url);
   renderUrl.searchParams.set('render', '');
-  await page.send('Page.navigate', { url: renderUrl.href });
-  await waitFor(
-    page,
-    `!!window.gambitRender && document.readyState === 'complete' &&
-     document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete)`,
-    'the render view',
-  );
-  const appDuration = await page.evaluate('window.gambitRender.duration()');
+  const openRenderView = async (seedDrafts) => {
+    const page = await openPage();
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    await page.send('Page.enable');
+    if (seedDrafts) {
+      await page.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(drafts)})) localStorage.setItem(k, v);`,
+      });
+    }
+    await page.send('Page.navigate', { url: renderUrl.href });
+    await waitFor(
+      page,
+      `!!window.gambitRender && document.readyState === 'complete' &&
+       document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete)`,
+      'the render view',
+    );
+    return page;
+  };
+
+  const first = await openRenderView(true);
+  const started = Date.now();
+  const pages = [first, ...Array.from({ length: WORKERS - 1 }, () => openRenderView(false))];
+  const appDuration = await first.evaluate('window.gambitRender.duration()');
   const full = Math.max(appDuration, opt.audio ? mediaDuration(opt.audio) : 0);
   const seconds = opt.until ? Math.min(full, Number(opt.until)) : full;
   const frames = Math.ceil(seconds * fps);
-  const clip = await page.evaluate(`(() => {
+  const clip = await first.evaluate(`(() => {
     const board = document.querySelector('.board').getBoundingClientRect();
     const strip = document.querySelector('.subtitle-strip').getBoundingClientRect();
     const even = (v) => Math.round(v * ${scale} / 2) * 2 / ${scale};
     const x = even(board.left - 6), y = even(board.top);
     return { x, y, width: even(board.right + 6) - x, height: even(strip.bottom + 10) - y, scale: 1 };
   })()`);
+  const scan = await first.evaluate(`(() => {
+    const stage = document.querySelector('.stage');
+    const changes = [], landings = [];
+    let shown;
+    for (let i = 0; i < ${frames}; i++) {
+      if (window.gambitRender.seek(i / ${fps})) landings.push(i);
+      const markup = stage.outerHTML;
+      if (markup !== shown) changes.push(i);
+      shown = markup;
+    }
+    return { changes, landings };
+  })()`);
+  const clickTimes = opt['no-sfx'] ? [] : scan.landings.map((i) => i / fps);
   console.error(
-    `render-video: ${frames} frames (${seconds.toFixed(2)}s at ${fps}fps), ${clip.width * scale}x${clip.height * scale}`,
+    `render-video: ${frames} frames (${seconds.toFixed(2)}s at ${fps}fps), ${scan.changes.length} distinct, ${clip.width * scale}x${clip.height * scale}`,
   );
 
-  const silentVideo = join(work, 'video.mov');
-  const encoder = spawn(
-    'ffmpeg',
-    [
-      '-v', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-',
-      '-c:v', 'libx264', '-preset', 'medium', '-crf', '14',
-      '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-pix_fmt', 'yuv420p',
-      '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
-      silentVideo,
-    ],
-    { stdio: ['pipe', 'ignore', 'inherit'] },
-  );
-  const encoded = new Promise((ok, ko) =>
-    encoder.on('exit', (code) => (code === 0 ? ok() : ko(new Error(`ffmpeg exited ${code}`)))),
-  );
-
-  const clickTimes = [];
-  const started = Date.now();
-  for (let i = 0; i < frames; i++) {
-    const t = i / fps;
-    const landed = await page.evaluate(`window.gambitRender.seek(${t})`);
-    if (landed && !opt['no-sfx']) clickTimes.push(t);
+  const chunks = Array.from({ length: Math.ceil(frames / CHUNK_FRAMES) }, (_, n) => {
+    const from = n * CHUNK_FRAMES;
+    const to = Math.min(frames, from + CHUNK_FRAMES);
+    const shots = [from, ...scan.changes.filter((i) => i > from && i < to)];
+    return { lane: n % WORKERS, from, to, shots, pending: shots.length };
+  });
+  const queue = chunks.flatMap((chunk) => chunk.shots.map((i) => ({ i, chunk })));
+  const encoders = Array.from({ length: WORKERS }, () => Promise.resolve());
+  let done = 0;
+  const capture = async (page, i) => {
+    await page.evaluate(`(async () => {
+      window.gambitRender.seek(${i / fps});
+      document.body.offsetHeight;
+      await Promise.all([document.fonts.ready, ...[...document.images].filter((img) => !img.complete).map((img) => img.decode())]);
+    })()`);
     const { data } = await page.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip });
-    if (!encoder.stdin.write(Buffer.from(data, 'base64'))) {
-      await new Promise((r) => encoder.stdin.once('drain', r));
-    }
-    if (i % 300 === 299) {
-      const rate = (i + 1) / ((Date.now() - started) / 1000);
-      console.error(`render-video: ${i + 1}/${frames} frames, ${rate.toFixed(1)} fps`);
-    }
-  }
-  encoder.stdin.end();
-  await encoded;
+    await writeFile(join(work, `${i}.png`), data, 'base64');
+  };
+  const span = (from, to) => ((to / fps).toFixed(6) - (from / fps).toFixed(6)).toFixed(6);
+  const still = (i) => [`file ${i}.png`, `option framerate ${fps}`];
+  const writeList = (file, lines) => writeFile(file, ['ffconcat version 1.0', ...lines].join('\n'));
+  const encode = async ({ from, to, shots }) => {
+    const list = join(work, `${from}.txt`);
+    await writeList(list, [
+      ...shots.flatMap((i, n) => [...still(i), `duration ${span(i, shots[n + 1] ?? to)}`]),
+      ...still(shots.at(-1)),
+    ]);
+    await run('ffmpeg', [
+      '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,fps=${fps}`, '-frames:v', String(to - from),
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '14',
+      '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+      join(work, `${from}.mov`),
+    ]);
+    await Promise.all(shots.map((i) => rm(join(work, `${i}.png`))));
+    done += to - from;
+    const rate = done / ((Date.now() - started) / 1000);
+    console.error(`render-video: ${done}/${frames} frames, ${rate.toFixed(1)} fps`);
+  };
+  await Promise.all(
+    pages.map(async (opening) => {
+      const page = await opening;
+      for (let shot; (shot = queue.shift()); ) {
+        await capture(page, shot.i);
+        if (--shot.chunk.pending > 0) continue;
+        const { lane } = shot.chunk;
+        encoders[lane] = encoders[lane].then(() => encode(shot.chunk));
+        encoders[lane].catch(() => {});
+      }
+    }),
+  );
+  await Promise.all(encoders);
+  const chunkList = join(work, 'chunks.txt');
+  await writeList(chunkList, chunks.flatMap(({ from, to }) => [`file ${from}.mov`, `duration ${span(from, to)}`]));
 
-  const inputs = ['-i', silentVideo];
+  const inputs = ['-f', 'concat', '-i', chunkList];
   const mix = [];
   if (opt.audio) {
     inputs.push('-i', opt.audio);
@@ -252,7 +298,6 @@ try {
   const took = (Date.now() - started) / 1000;
   console.log(JSON.stringify({ out: resolve(opt.out), frames, seconds: frames / fps, clicks: clickTimes.length, renderSeconds: Math.round(took) }));
 } finally {
-  page.close();
   const exited = new Promise((r) => browser.once('exit', r));
   browser.kill();
   await exited;
