@@ -16,6 +16,7 @@ import {
   timelineTicks,
 } from '../lib/playback';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
+import { keyHint } from '../lib/palette';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
 import { markerColors, markerForms, markerLanes, type MarkerKind } from '../lib/tokens';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
@@ -60,7 +61,7 @@ const REWIND_GLYPH = (
   </svg>
 );
 
-const SPEEDS = [0.5, 1, 2, 4];
+export const SPEEDS = [0.5, 1, 2, 4];
 
 const zoomGlyph = (sign: React.ReactNode) => (
   <svg
@@ -351,7 +352,12 @@ export function BoardColumn(p: BoardColumnProps) {
   const transportPrefs = useMemo(
     () => (
       <div className="transport-prefs">
-        <div className="speed-group" role="group" aria-label="Playback speed">
+        <div
+          className="speed-group"
+          role="group"
+          aria-label="Playback speed"
+          title={`Slower${keyHint('slower')} · Faster${keyHint('faster')}`}
+        >
           {SPEEDS.map((s) => (
             <button
               type="button"
@@ -370,6 +376,7 @@ export function BoardColumn(p: BoardColumnProps) {
           className="mute-btn"
           aria-pressed={moveSoundOn}
           aria-label="Move SFX"
+          title={`Move sound${keyHint('sound')}`}
           onClick={onToggleMoveSound}
         >
           SFX
@@ -523,6 +530,7 @@ export function BoardColumn(p: BoardColumnProps) {
           className="play-btn"
           onClick={p.onPauseToggle}
           aria-label={`${playLabel} (space)`}
+          title={`${playLabel}${keyHint('play')}`}
         >
           {PLAY_GLYPHS[playState]}
         </button>
@@ -531,6 +539,7 @@ export function BoardColumn(p: BoardColumnProps) {
           className="ctrl-btn"
           onClick={() => clock.set(0)}
           aria-label="Rewind to start"
+          title={`Rewind to start${keyHint('rewind')}`}
         >
           {REWIND_GLYPH}
         </button>

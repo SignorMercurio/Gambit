@@ -4,7 +4,8 @@ import { load, worldWithEvents, worldFrom } from './support.mjs';
 
 const { parseScript, parseScriptLine, formatScriptTime } = await load('/src/lib/timeline.ts');
 const {
-  nextUndoStack,
+  EMPTY_HISTORY,
+  nextHistory,
   planLineInsert,
   planMoveGesture,
 } = await load('/src/lib/scriptEdit.ts');
@@ -159,22 +160,41 @@ test('planners never emit a timestamp the parser rejects', async () => {
   );
 });
 
-test('an edit pushes the text it replaced, Undo pops, and typing clears the stack', async () => {
-  const pushed = nextUndoStack(['a'], 'b', 'c', 'push');
-  assert.deepEqual(pushed, ['a', 'b']);
-  assert.deepEqual(nextUndoStack(pushed, 'c', 'b', 'pop'), ['a']);
-  assert.deepEqual(nextUndoStack(pushed, 'c', 'cd'), []);
+const history = (undo = [], redo = [], typing = false) => ({ undo, redo, typing });
+
+test('an edit pushes the text it replaced; Undo and Redo trade it between the two stacks', async () => {
+  const pushed = nextHistory(history(['a']), 'b', 'c', 'push');
+  assert.deepEqual(pushed, history(['a', 'b']));
+  const undone = nextHistory(pushed, 'c', 'b', 'undo');
+  assert.deepEqual(undone, history(['a'], ['c']));
+  assert.deepEqual(nextHistory(undone, 'b', 'c', 'redo'), pushed);
+  assert.deepEqual(nextHistory(undone, 'b', 'x', 'push'), history(['a', 'b']), 'a new edit drops the redo branch');
 });
 
-test('an edit that changes nothing leaves the undo stack alone', async () => {
-  const stack = ['a'];
-  assert.equal(nextUndoStack(stack, 'b', 'b', 'push'), stack);
+test('typing never loses an undo: a burst of keystrokes is one step', async () => {
+  const cleared = nextHistory(EMPTY_HISTORY, 'old script', '', 'push');
+  const first = nextHistory(cleared, '', 'e', 'type');
+  assert.deepEqual(first, history(['old script', ''], [], true));
+  assert.equal(nextHistory(first, 'e', 'e4', 'type'), first, 'the burst stays one step');
+  const gesture = nextHistory(first, 'e4', 'e4 e5', 'push');
+  assert.deepEqual(gesture.undo, ['old script', '', 'e4']);
+  assert.deepEqual(
+    nextHistory(gesture, 'e4 e5', 'e4 e5!', 'type').undo,
+    ['old script', '', 'e4', 'e4 e5'],
+    'typing after a structural edit opens a new step',
+  );
+});
+
+test('an edit that changes nothing leaves the history alone', async () => {
+  const before = history(['a'], ['z']);
+  assert.equal(nextHistory(before, 'b', 'b', 'push'), before);
+  assert.equal(nextHistory(before, 'b', 'b', 'type'), before);
 });
 
 test('the undo stack keeps the newest hundred texts', async () => {
-  let stack = [];
-  for (let i = 0; i <= 105; i++) stack = nextUndoStack(stack, `v${i}`, `v${i + 1}`, 'push');
-  assert.equal(stack.length, 100);
-  assert.equal(stack.at(-1), 'v105');
-  assert.equal(stack[0], 'v6');
+  let h = EMPTY_HISTORY;
+  for (let i = 0; i <= 105; i++) h = nextHistory(h, `v${i}`, `v${i + 1}`, 'push');
+  assert.equal(h.undo.length, 100);
+  assert.equal(h.undo.at(-1), 'v105');
+  assert.equal(h.undo[0], 'v6');
 });

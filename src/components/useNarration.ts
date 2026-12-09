@@ -7,7 +7,7 @@ import {
 import type { Clock } from '../lib/clock';
 import { MAX_SAFE_PLAYBACK_SECONDS } from '../lib/playback';
 
-export type NarrationTrack = { url: string; name: string; duration: number };
+export type NarrationTrack = { url: string; name: string; duration: number; blob: Blob };
 
 export function useNarration({
   clock,
@@ -20,44 +20,54 @@ export function useNarration({
 }) {
   const [narration, setNarration] = useState<NarrationTrack | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingName, setPendingName] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const requestRef = useRef(0);
 
   const adopt = useCallback(
-    (blob: Blob, name: string, source: 'import' | 'restore', request: number) => {
-      const url = URL.createObjectURL(blob);
-      const probe = new Audio();
-      probe.preload = 'metadata';
-      probe.src = url;
-      probe.onloadedmetadata = () => {
-        probe.onloadedmetadata = probe.onerror = null;
-        if (requestRef.current !== request) {
+    (blob: Blob, name: string, source: 'import' | 'restore', request: number) =>
+      new Promise<boolean>((done) => {
+        const url = URL.createObjectURL(blob);
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        probe.src = url;
+        probe.onloadedmetadata = () => {
+          probe.onloadedmetadata = probe.onerror = null;
+          if (requestRef.current !== request) {
+            URL.revokeObjectURL(url);
+            done(false);
+            return;
+          }
+          const audioDuration = Number.isFinite(probe.duration)
+            ? Math.min(probe.duration, MAX_SAFE_PLAYBACK_SECONDS)
+            : 0;
+          setError(null);
+          setPendingName(null);
+          setNarration({ url, name, duration: audioDuration, blob });
+          if (source === 'import') void saveNarration({ blob, name });
+          done(true);
+        };
+        probe.onerror = () => {
+          probe.onloadedmetadata = probe.onerror = null;
           URL.revokeObjectURL(url);
-          return;
-        }
-        const audioDuration = Number.isFinite(probe.duration)
-          ? Math.min(probe.duration, MAX_SAFE_PLAYBACK_SECONDS)
-          : 0;
-        setError(null);
-        setNarration({ url, name, duration: audioDuration });
-        if (source === 'import') void saveNarration({ blob, name });
-      };
-      probe.onerror = () => {
-        probe.onloadedmetadata = probe.onerror = null;
-        URL.revokeObjectURL(url);
-        if (requestRef.current !== request) return;
-        if (source === 'import') {
-          setError(`Could not decode audio file: "${name}"`);
-          return;
-        }
-        void clearStoredNarration();
-      };
-    },
+          done(false);
+          if (requestRef.current !== request) return;
+          setPendingName(null);
+          if (source === 'import') {
+            setError(`Could not decode audio file: "${name}"`);
+            return;
+          }
+          void clearStoredNarration();
+        };
+      }),
     [],
   );
 
   const importFile = useCallback(
-    (file: File) => adopt(file, file.name, 'import', ++requestRef.current),
+    (file: File) => {
+      setPendingName(file.name);
+      return adopt(file, file.name, 'import', ++requestRef.current);
+    },
     [adopt],
   );
 
@@ -65,7 +75,7 @@ export function useNarration({
     const request = requestRef.current;
     void loadNarration().then((stored) => {
       if (!stored || requestRef.current !== request) return;
-      adopt(stored.blob, stored.name, 'restore', request);
+      void adopt(stored.blob, stored.name, 'restore', request);
     });
     return () => {
       requestRef.current++;
@@ -75,6 +85,7 @@ export function useNarration({
   const clear = useCallback(() => {
     requestRef.current++;
     setError(null);
+    setPendingName(null);
     setNarration(null);
     void clearStoredNarration();
   }, []);
@@ -108,5 +119,5 @@ export function useNarration({
     return clock.subscribe(follow);
   }, [clock, narration, playing, speed]);
 
-  return { narration, error, audioRef, importFile, clear };
+  return { narration, pendingName, error, audioRef, importFile, clear };
 }

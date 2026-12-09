@@ -17,7 +17,13 @@ const render = (overrides) =>
       scriptFileName: null,
       canUndo: false,
       onUndo: noop,
+      canRedo: false,
+      onRedo: noop,
       onImportScript: noop,
+      onExportScript: noop,
+      jump: null,
+      onJump: noop,
+      onSeekLine: noop,
       onNewScript: noop,
       fenText: '',
       onFenText: noop,
@@ -28,6 +34,7 @@ const render = (overrides) =>
       subtitleFileName: null,
       onImportSubtitles: noop,
       narration: null,
+      narrationPending: null,
       onImportNarration: noop,
       onClearNarration: noop,
       fenError: null,
@@ -65,6 +72,37 @@ test('New sits with the script tools, never in Setup, until the script is alread
   assert.doesNotMatch(button, /disabled/);
   assert.match(newButton(render({ scriptText: '' })), /disabled/);
   assert.equal(newButton(render({ tab: 'setup' })), undefined, 'Setup holds the stage settings only');
+});
+
+const historyButton = (html, label) => html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0];
+
+test('Undo and Redo hold their place, disabled until there is something to step to', async () => {
+  for (const label of ['Undo last edit', 'Redo last undone edit']) {
+    assert.match(historyButton(render({}), label), /disabled/, `${label} is present but inert`);
+  }
+  const live = render({ canUndo: true, canRedo: true });
+  assert.doesNotMatch(historyButton(live, 'Undo last edit'), /disabled/);
+  assert.doesNotMatch(historyButton(live, 'Redo last undone edit'), /disabled/);
+  assert.match(historyButton(live, 'Undo last edit'), /title="Undo \([^)]*Z\)"/, 'the tooltip names the shortcut');
+});
+
+test('an empty script and empty subtitles show an example instead of a blank field', async () => {
+  const placeholder = (html) => html.match(/<textarea[^>]*placeholder="([^"]*)"/)?.[1];
+  assert.match(placeholder(render({ scriptText: '' })), /^\[00:01\] e4/);
+  assert.match(placeholder(render({ tab: 'setup' })), /--&gt;/);
+});
+
+test('an importing narration shows its name before it has decoded', async () => {
+  const pending = render({ tab: 'setup', narrationPending: 'voice.mp3' });
+  assert.match(pending, /<span class="subtitle-file">voice\.mp3<\/span>/);
+  assert.doesNotMatch(pending, /narration-duration|Remove narration audio/, 'nothing claims a track that is not loaded yet');
+  const replacing = render({
+    tab: 'setup',
+    narrationPending: 'new.mp3',
+    narration: { url: '', name: 'old.mp3', duration: 12, blob: null },
+  });
+  assert.match(replacing, /<span class="subtitle-file">new\.mp3<\/span>/);
+  assert.doesNotMatch(replacing, /old\.mp3|narration-duration/);
 });
 
 test('line-addressed error rows jump to their line; the rest stay text', async () => {

@@ -448,11 +448,11 @@ test('editor controls keep the 24px hit floor', async () => {
   }
 });
 
-test('Undo grows into reserved space', async () => {
+test('the script tools are anchored right as one group', async () => {
   assert.match(
     cssRule('.panel-tools'),
     /margin-left:\s*auto/,
-    'the file actions are anchored right so a transient Undo cannot shove Import and Export',
+    'the file actions are anchored right, so a file name appearing beside them cannot shove them',
   );
   assert.doesNotMatch(
     bareStyles,

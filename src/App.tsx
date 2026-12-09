@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
-import { BoardColumn } from './components/BoardColumn';
-import { BOARD_EXPORT_SIZE } from './lib/boardExport';
+import { flushSync } from 'react-dom';
+import { BoardColumn, SPEEDS } from './components/BoardColumn';
+import { CommandPalette } from './components/CommandPalette';
+import { BOARD_EXPORT_SIZE, downloadBlob } from './lib/boardExport';
 import type { BoardOrientation } from './lib/boardOrientation';
 import type { MarkerKind } from './lib/tokens';
 import * as Chess from './lib/chess';
@@ -9,16 +11,27 @@ import { createClock, useClockValue } from './lib/clock';
 import { moveSoundEnabled } from './lib/moveSound';
 import { getActiveSubtitle, getSubtitleEnd, parseSrt } from './lib/subtitles';
 import { PresentationMoves } from './components/PresentationMoves';
-import { SidePanel, type PanelTab } from './components/SidePanel';
+import { SidePanel, type LineJump, type PanelTab } from './components/SidePanel';
 import { useBoardExport, type BoardExportState } from './components/useBoardExport';
 import { useNarration } from './components/useNarration';
 import {
-  nextUndoStack,
+  EMPTY_HISTORY,
+  nextHistory,
   planLineInsert,
   planMoveGesture,
+  type HistoryStep,
   type ScriptEditPlan,
 } from './lib/scriptEdit';
-import { fmtTime, lastEventIndexAt, parseScript } from './lib/timeline';
+import {
+  KEYS,
+  classifyImport,
+  formatKeys,
+  keyHint,
+  parseIntent,
+  shortcutOf,
+  type Command,
+} from './lib/palette';
+import { fmtTime, lastAtLine, lastEventIndexAt, parseScript } from './lib/timeline';
 import { useLatest } from './components/useLatest';
 import { buildWorld, setupFromFen, worldFrameAt } from './lib/world';
 import {
@@ -87,13 +100,20 @@ const DRAFT_KEYS = {
 } as const;
 
 const PRESENT_IDLE_MS = 2000;
+const NOTICE_MS = 8000;
+const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
+const IMPORT_ACCEPT = '.gambit,.txt,.srt,text/plain,audio/*';
+
+type Notice = { id: number; text: string; undo?: () => void; scope?: 'script' | 'subtitles' };
 
 const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
 const MAX_TEXT_IMPORT_BYTES = 1_000_000;
 
-const TEXT_ENTRY_SELECTOR = 'input, textarea, [contenteditable="true"]';
-const SPACE_EXEMPT = `${TEXT_ENTRY_SELECTOR}, select`;
+const TYPING_SELECTOR = 'input:not([type="range"]), textarea, [contenteditable="true"]';
+const SPACE_EXEMPT = `${TYPING_SELECTOR}, input, select`;
+
+const lostWork = (lost: string, next: string) => lost.trim() !== '' && lost !== next;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
 
 function saveDraft(key: string, value: string): void {
@@ -183,7 +203,16 @@ export default function App() {
   const chromeHiddenRef = useLatest(chromeHidden);
   const scriptTextRef = useLatest(scriptText);
   const playingRef = useLatest(playing);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const subtitleRef = useLatest({ text: subtitleText, fileName: subtitleFileName });
+  const [history, setHistory] = useState(EMPTY_HISTORY);
+  const historyRef = useLatest(history);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const noticeIdRef = useRef(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteOpenRef = useLatest(paletteOpen);
+  const [dropping, setDropping] = useState(false);
+  const [jump, setJump] = useState<LineJump | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   const [scriptEditError, setScriptEditError] = useState<string | null>(null);
   const [scriptImportError, setScriptImportError] = useState<string | null>(null);
@@ -195,7 +224,25 @@ export default function App() {
   const exporting = boardExport.status === 'exporting';
 
   const narrationTrack = useNarration({ clock, playing, speed });
-  const { narration } = narrationTrack;
+  const { narration, importFile: adoptNarration, clear: clearNarration } = narrationTrack;
+  const narrationRef = useLatest(narration);
+
+  const notify = useCallback((text: string, undo?: () => void, scope?: Notice['scope']) => {
+    setNotice({ id: ++noticeIdRef.current, text, undo, scope });
+  }, []);
+  const dropNotice = useCallback(
+    (scope: Notice['scope']) => setNotice((n) => (n?.scope === scope ? null : n)),
+    [],
+  );
+  const runNoticeUndo = () => {
+    setNotice(null);
+    notice?.undo?.();
+  };
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(id);
+  }, [notice]);
 
   const duration = useMemo(() => {
     return playbackDuration(
@@ -219,24 +266,40 @@ export default function App() {
   const latestSubtitleReadRef = useRef(0);
 
   const applyScript = useCallback(
-    (text: string, opts?: { fileName?: string | null; undo?: 'push' | 'pop' }) => {
+    (text: string, step: HistoryStep, fileName: string | null = null) => {
       latestScriptReadRef.current++;
       const prior = scriptTextRef.current;
       setScriptText(text);
-      setScriptFileName(opts?.fileName ?? null);
-      setUndoStack((s) => nextUndoStack(s, prior, text, opts?.undo));
+      setScriptFileName(fileName);
+      setHistory((h) => nextHistory(h, prior, text, step));
       setScriptEditError(null);
+      dropNotice('script');
     },
-    [setScriptText, scriptTextRef],
+    [setScriptText, scriptTextRef, dropNotice],
   );
 
-  const undo = useCallback(() => {
-    if (undoStack.length > 0) applyScript(undoStack[undoStack.length - 1], { undo: 'pop' });
-  }, [applyScript, undoStack]);
+  const travel = useCallback(
+    (step: 'undo' | 'redo') => {
+      const stack = historyRef.current[step];
+      if (stack.length > 0) applyScript(stack[stack.length - 1], step);
+    },
+    [applyScript, historyRef],
+  );
+  const undo = useCallback(() => travel('undo'), [travel]);
+  const redo = useCallback(() => travel('redo'), [travel]);
+
+  const replaceScript = useCallback(
+    (text: string, label: string, fileName: string | null = null) => {
+      const lost = scriptTextRef.current;
+      applyScript(text, 'push', fileName);
+      notify(label, lostWork(lost, text) ? undo : undefined, 'script');
+    },
+    [applyScript, notify, scriptTextRef, undo],
+  );
 
   const onScriptTextEdit = useCallback(
     (text: string) => {
-      applyScript(text);
+      applyScript(text, 'type');
       setScriptImportError(null);
     },
     [applyScript],
@@ -248,24 +311,122 @@ export default function App() {
       setSubtitleText(text);
       setSubtitleFileName(fileName);
       setSubtitleImportError(null);
+      dropNotice('subtitles');
     },
-    [setSubtitleText],
+    [setSubtitleText, dropNotice],
+  );
+
+  const replaceSubtitles = useCallback(
+    (text: string, fileName: string) => {
+      const lost = subtitleRef.current;
+      applySubtitles(text, fileName);
+      notify(
+        `Imported ${fileName} as subtitles`,
+        lostWork(lost.text, text) ? () => applySubtitles(lost.text, lost.fileName) : undefined,
+        'subtitles',
+      );
+    },
+    [applySubtitles, notify, subtitleRef],
+  );
+
+  const importScriptText = useCallback(
+    (text: string, fileName: string) => replaceScript(text, `Imported ${fileName} as script`, fileName),
+    [replaceScript],
   );
 
   const onImportScript = useCallback(
-    (file: File) => importTextFile(
-      file,
-      latestScriptReadRef,
-      (text, fileName) => applyScript(text, { fileName, undo: 'push' }),
-      setScriptImportError,
-    ),
-    [applyScript],
+    (file: File) => importTextFile(file, latestScriptReadRef, importScriptText, setScriptImportError),
+    [importScriptText],
   );
 
   const onImportSubtitles = useCallback(
-    (file: File) => importTextFile(file, latestSubtitleReadRef, applySubtitles, setSubtitleImportError),
-    [applySubtitles],
+    (file: File) => importTextFile(file, latestSubtitleReadRef, replaceSubtitles, setSubtitleImportError),
+    [replaceSubtitles],
   );
+
+  const restoreNarration = useCallback(
+    (track: { blob: Blob; name: string }) =>
+      void adoptNarration(new File([track.blob], track.name, { type: track.blob.type })),
+    [adoptNarration],
+  );
+
+  const onImportNarration = useCallback(
+    (file: File) => {
+      const lost = narrationRef.current;
+      void adoptNarration(file).then((adopted) => {
+        if (!adopted) return;
+        notify(`Imported ${file.name} as narration`, lost ? () => restoreNarration(lost) : undefined);
+      });
+    },
+    [adoptNarration, narrationRef, notify, restoreNarration],
+  );
+
+  const onRemoveNarration = useCallback(() => {
+    const lost = narrationRef.current;
+    if (!lost) return;
+    clearNarration();
+    notify(`Removed ${lost.name}`, () => restoreNarration(lost));
+  }, [clearNarration, narrationRef, notify, restoreNarration]);
+
+  const importAny = useCallback(
+    (file: File) => {
+      const kind = classifyImport(file.name, file.type);
+      if (kind === 'narration') return onImportNarration(file);
+      if (!kind) {
+        return notify(`Can't import ${file.name}. Use a script, .srt subtitles, or audio.`);
+      }
+      const [latestRead, setError] =
+        kind === 'script'
+          ? ([latestScriptReadRef, setScriptImportError] as const)
+          : ([latestSubtitleReadRef, setSubtitleImportError] as const);
+      importTextFile(
+        file,
+        latestRead,
+        (text, fileName) =>
+          classifyImport(fileName, file.type, text) === 'subtitles'
+            ? replaceSubtitles(text, fileName)
+            : importScriptText(text, fileName),
+        setError,
+      );
+    },
+    [importScriptText, notify, onImportNarration, replaceSubtitles],
+  );
+  const importAnyRef = useLatest(importAny);
+
+  useEffect(() => {
+    if (RENDER_MODE) return;
+    let depth = 0;
+    const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const onDragEnter = (e: DragEvent) => {
+      if (carriesFiles(e) && ++depth === 1) setDropping(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (carriesFiles(e) && --depth <= 0) {
+        depth = 0;
+        setDropping(false);
+      }
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (carriesFiles(e)) e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      for (const file of e.dataTransfer?.files ?? []) importAnyRef.current(file);
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [importAnyRef]);
 
   const lastTickRef = useRef<number | null>(null);
   useEffect(() => {
@@ -333,7 +494,7 @@ export default function App() {
       setScriptEditError(plan.error);
       return;
     }
-    applyScript(plan.text, { undo: 'push' });
+    applyScript(plan.text, 'push');
     if (!playingRef.current) clock.set(landBetween(plan.t, plan.nextT));
   };
 
@@ -374,7 +535,58 @@ export default function App() {
     }
   };
 
-  const onNewScript = useCallback(() => applyScript('', { undo: 'push' }), [applyScript]);
+  const onNewScript = useCallback(() => replaceScript('', 'Script cleared'), [replaceScript]);
+
+  const exportScript = useCallback(
+    () =>
+      downloadBlob(
+        new Blob([scriptTextRef.current], { type: 'text/plain' }),
+        scriptFileName ?? DEFAULT_SCRIPT_FILE_NAME,
+      ),
+    [scriptFileName, scriptTextRef],
+  );
+
+  const onJump = useCallback((target: LineJump | null) => {
+    if (target) setTab(target.field === 'script' ? 'script' : 'setup');
+    setJump(target && { ...target });
+  }, []);
+
+  const errorJumps = useMemo<LineJump[]>(
+    () => [
+      ...scriptErrors.map((er) => ({ field: 'script' as const, line: er.line })),
+      ...subtitleResult.errors.map((er) => ({ field: 'subtitle' as const, line: er.line })),
+    ],
+    [scriptErrors, subtitleResult.errors],
+  );
+  const errorCursorRef = useRef(-1);
+  const nextError = () => {
+    errorCursorRef.current = (errorCursorRef.current + 1) % errorJumps.length;
+    onJump(errorJumps[errorCursorRef.current]);
+  };
+
+  const onSeekLine = useCallback(
+    (field: LineJump['field'], line: number) => {
+      if (field === 'subtitle') {
+        clock.set(lastAtLine(subtitleCues, line)?.start ?? 0);
+        return;
+      }
+      const reached = lastAtLine(events.filter((e) => !('untimed' in e)), line);
+      if (reached) seekEvent(reached.t);
+      else clock.set(0);
+    },
+    [clock, events, seekEvent, subtitleCues],
+  );
+
+  const togglePresent = useCallback((next?: boolean, animate = false) => {
+    const apply = () => setPresent((p) => next ?? !p);
+    const morph =
+      animate &&
+      !RENDER_MODE &&
+      'startViewTransition' in document &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (morph) document.startViewTransition(() => flushSync(apply));
+    else apply();
+  }, []);
 
   const pauseToggle = useCallback(() => {
     if (clock.get() >= duration) {
@@ -390,7 +602,7 @@ export default function App() {
     onClick: exportBoard,
     disabled: exporting,
     'aria-label': `Export current board as a ${BOARD_EXPORT_SIZE} by ${BOARD_EXPORT_SIZE} PNG`,
-    title: boardExportError ?? 'Export current board as PNG',
+    title: boardExportError ?? `Export current board as PNG${keyHint('exportPng')}`,
   };
 
   useEffect(() => () => {
@@ -421,6 +633,14 @@ export default function App() {
     };
   }, [present, playing]);
 
+  const stepEvent = useCallback(
+    (dir: -1 | 1) => {
+      const i = stepEventIndex(events, clock.get(), dir);
+      if (i >= 0) seekEvent(events[i].t);
+    },
+    [clock, events, seekEvent],
+  );
+
   const handleTransportKey = useCallback(
     (e: TransportKey): boolean => {
       const action = transportAction(e);
@@ -429,8 +649,7 @@ export default function App() {
       if (action.type !== 'step') return true;
       const { unit, dir } = action;
       if (unit === 'event') {
-        const i = stepEventIndex(events, clock.get(), dir);
-        if (i >= 0) seekEvent(events[i].t);
+        stepEvent(dir);
       } else if (unit === 'tenth') {
         clock.set((t) => stepTenth(t, dir, duration));
       } else {
@@ -438,7 +657,7 @@ export default function App() {
       }
       return true;
     },
-    [clock, pauseToggle, duration, events, seekEvent],
+    [clock, pauseToggle, duration, stepEvent],
   );
 
   const swallowSpaceUpRef = useRef(false);
@@ -447,28 +666,35 @@ export default function App() {
     const within = (e: KeyboardEvent, selector: string) =>
       e.target instanceof Element && e.target.closest(selector) != null;
     function onKeyDown(e: KeyboardEvent) {
+      if (paletteOpenRef.current) return;
       if (e.key === 'Escape') {
         setPresent(false);
         return;
       }
       if (e.defaultPrevented) return;
-      if (
-        (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey &&
-        e.key.toLowerCase() === 'z'
-      ) {
-        if (within(e, TEXT_ENTRY_SELECTOR)) return;
-        e.preventDefault();
-        undo();
+      if (transportAction(e)) {
+        const space = e.code === 'Space';
+        if (within(e, space ? SPACE_EXEMPT : ARROW_EXEMPT)) return;
+        handleTransportKey(e);
+        if (e.altKey || e.shiftKey) e.preventDefault();
+        if (space) {
+          e.preventDefault();
+          swallowSpaceUpRef.current = true;
+        }
         return;
       }
-      const space = e.code === 'Space';
-      if (space ? within(e, SPACE_EXEMPT) : within(e, ARROW_EXEMPT)) return;
-      if (!handleTransportKey(e)) return;
-      if (e.altKey || e.shiftKey) e.preventDefault();
-      if (space) {
+      const combo = shortcutOf(e);
+      if (!combo) return;
+      if (combo === KEYS.palette) {
         e.preventDefault();
-        swallowSpaceUpRef.current = true;
+        setPaletteOpen(true);
+        return;
       }
+      if (within(e, TYPING_SELECTOR) || (e.repeat && !combo.includes('Mod'))) return;
+      const command = commandsRef.current.find((c) => c.keys === combo);
+      if (!command) return;
+      e.preventDefault();
+      command.run();
     }
     function onKeyUp(e: KeyboardEvent) {
       if (e.code !== 'Space' || !swallowSpaceUpRef.current) return;
@@ -481,12 +707,94 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleTransportKey, undo]);
+  }, [handleTransportKey, paletteOpenRef]);
 
+  const togglePresentPgn = useCallback(
+    () => setPresentPgn((v) => (v === '1' ? '0' : '1')),
+    [setPresentPgn],
+  );
   const toggleMoveSound = useCallback(
     () => setMoveSoundDraft((v) => (moveSoundEnabled(v) ? '0' : '1')),
     [setMoveSoundDraft],
   );
+
+  const speedAt = SPEEDS.indexOf(speed);
+  const commands = [
+    notice?.undo && { title: `Undo: ${notice.text}`, run: runNoticeUndo },
+    {
+      title: playing ? 'Pause' : clock.get() >= duration ? 'Restart playback' : 'Play',
+      keys: KEYS.play,
+      run: pauseToggle,
+    },
+    { title: 'Rewind to start', keys: KEYS.rewind, run: () => clock.set(0) },
+    { title: 'Go to end', run: () => clock.set(duration) },
+    { title: 'Previous event', keys: KEYS.prevEvent, run: () => stepEvent(-1) },
+    { title: 'Next event', keys: KEYS.nextEvent, run: () => stepEvent(1) },
+    speedAt > 0 && {
+      title: `Slower: ${SPEEDS[speedAt - 1]}×`,
+      keys: KEYS.slower,
+      run: () => setSpeed(SPEEDS[speedAt - 1]),
+    },
+    speedAt < SPEEDS.length - 1 && {
+      title: `Faster: ${SPEEDS[speedAt + 1]}×`,
+      keys: KEYS.faster,
+      run: () => setSpeed(SPEEDS[speedAt + 1]),
+    },
+    {
+      title: present ? 'Exit present mode' : 'Present',
+      keys: KEYS.present,
+      run: () => togglePresent(),
+    },
+    present && { title: presentPgn ? 'Hide move list' : 'Show move list', run: togglePresentPgn },
+    {
+      title: `Flip board to ${orientation === 'white' ? 'Black' : 'White'}`,
+      keys: KEYS.flip,
+      run: () => setOrientation(orientation === 'white' ? 'black' : 'white'),
+    },
+    {
+      title: moveSoundOn ? 'Mute move sound' : 'Unmute move sound',
+      keys: KEYS.sound,
+      run: toggleMoveSound,
+    },
+    ...THEMES.filter((t) => t !== theme).map((t) => ({
+      title: `Theme: ${THEME_LABELS[t]}`,
+      run: () => setTheme(t),
+    })),
+    !exporting && { title: 'Export board PNG', keys: KEYS.exportPng, run: () => void exportBoard() },
+    ...(present
+      ? []
+      : [
+          { title: 'Import file…', run: () => importInputRef.current?.click() },
+          scriptText.trim() !== '' && { title: 'Export script', run: exportScript },
+          history.undo.length > 0 && { title: 'Undo script edit', keys: KEYS.undo, run: undo },
+          history.redo.length > 0 && { title: 'Redo script edit', keys: KEYS.redo, run: redo },
+          errorJumps.length > 0 && { title: 'Go to next error', keys: KEYS.nextError, run: nextError },
+          tab !== 'script' && { title: 'Show Script', keys: KEYS.script, run: () => setTab('script') },
+          tab !== 'setup' && { title: 'Show Setup', keys: KEYS.setup, run: () => setTab('setup') },
+          scriptText !== '' && { title: 'New script', run: onNewScript },
+          scriptText !== DEFAULT_SCRIPT && {
+            title: 'Load example script',
+            run: () => replaceScript(DEFAULT_SCRIPT, 'Example script loaded'),
+          },
+          narration && { title: 'Remove narration audio', run: onRemoveNarration },
+        ]),
+  ].filter((c): c is Command => !!c);
+  const commandsRef = useLatest(commands);
+
+  const intentCommand = (query: string): Command | null => {
+    const intent = parseIntent(query);
+    if (intent?.kind === 'time') {
+      const t = Math.min(duration, intent.t);
+      return { title: `Go to ${fmtTime(t, 'always')}`, run: () => clock.set(t) };
+    }
+    if (intent?.kind === 'line' && !present) {
+      return {
+        title: `Go to script line ${intent.line}`,
+        run: () => onJump({ field: 'script', line: intent.line }),
+      };
+    }
+    return null;
+  };
 
   return (
     <div
@@ -509,6 +817,16 @@ export default function App() {
           <span className="app-sub">Chess timeline renderer</span>
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="cmd-btn"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open command palette"
+            aria-haspopup="dialog"
+          >
+            <span className="cmd-label">Commands</span>
+            <kbd>{formatKeys(KEYS.palette)}</kbd>
+          </button>
           <div className="theme-toggle" role="group" aria-label="Theme">
             {THEMES.map((t) => (
               <button
@@ -538,8 +856,9 @@ export default function App() {
           <button
             type="button"
             className="present-btn"
-            onClick={() => setPresent(true)}
+            onClick={(e) => togglePresent(true, e.detail > 0)}
             aria-label="Enter present mode"
+            title={`Present${keyHint('present')}`}
           >
             Present
           </button>
@@ -582,16 +901,18 @@ export default function App() {
                   type="button"
                   className="present-toggle"
                   aria-pressed={presentPgn}
-                  onClick={() => setPresentPgn((v) => (v === '1' ? '0' : '1'))}
+                  onClick={togglePresentPgn}
                   aria-label="Toggle move list"
+                  title="Move list"
                 >
                   PGN
                 </button>
                 <button
                   type="button"
                   className="present-toggle"
-                  onClick={() => setPresent(false)}
+                  onClick={(e) => togglePresent(false, e.detail > 0)}
                   aria-label="Exit present mode (Escape)"
+                  title="Exit present mode (Esc)"
                 >
                   Exit
                 </button>
@@ -616,9 +937,15 @@ export default function App() {
             scriptText={scriptText}
             onScriptText={onScriptTextEdit}
             scriptFileName={scriptFileName}
-            canUndo={undoStack.length > 0}
+            canUndo={history.undo.length > 0}
             onUndo={undo}
+            canRedo={history.redo.length > 0}
+            onRedo={redo}
             onImportScript={onImportScript}
+            onExportScript={exportScript}
+            jump={jump}
+            onJump={onJump}
+            onSeekLine={onSeekLine}
             onNewScript={onNewScript}
             fenText={fenText}
             onFenText={setFenText}
@@ -629,8 +956,9 @@ export default function App() {
             subtitleFileName={subtitleFileName}
             onImportSubtitles={onImportSubtitles}
             narration={narration}
-            onImportNarration={narrationTrack.importFile}
-            onClearNarration={narrationTrack.clear}
+            narrationPending={narrationTrack.pendingName}
+            onImportNarration={onImportNarration}
+            onClearNarration={onRemoveNarration}
             fenError={initialSetup.error}
             narrationError={narrationTrack.error}
             boardExportError={boardExportError}
@@ -647,6 +975,40 @@ export default function App() {
           />
         )}
       </main>
+
+      <input
+        ref={importInputRef}
+        className="file-input"
+        type="file"
+        accept={IMPORT_ACCEPT}
+        multiple
+        onChange={(e) => {
+          for (const file of e.currentTarget.files ?? []) importAny(file);
+          e.currentTarget.value = '';
+        }}
+      />
+      {notice && (
+        <div className="notice" role="status" key={notice.id}>
+          <span className="notice-text">{notice.text}</span>
+          {notice.undo && (
+            <button type="button" className="notice-undo" onClick={runNoticeUndo}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+      {dropping && (
+        <div className="drop-veil" aria-hidden="true">
+          <span>Drop a script, .srt subtitles, or narration audio</span>
+        </div>
+      )}
+      {paletteOpen && (
+        <CommandPalette
+          commands={commands}
+          intent={intentCommand}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
     </div>
   );
 }

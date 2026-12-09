@@ -194,3 +194,13 @@ test('a comment is a line that starts with #, and nothing else', async () => {
   assert.ok(isScriptComment('  # indented'));
   assert.ok(!isScriptComment('// aside'));
 });
+
+test('a line resolves to the last entry at or above it, the later one on a shared line', async () => {
+  const { lastAtLine } = await load('/src/lib/timeline.ts');
+  const items = [{ line: 2, id: 'a' }, { line: 5, id: 'b' }, { line: 5, id: 'c' }, { line: 9, id: 'd' }];
+  assert.equal(lastAtLine(items, 1), undefined, 'nothing is reached above the first entry');
+  assert.equal(lastAtLine(items, 2).id, 'a');
+  assert.equal(lastAtLine(items, 7).id, 'c');
+  assert.equal(lastAtLine(items, 99).id, 'd');
+  assert.equal(lastAtLine([{ line: 8, id: 'late' }, { line: 3, id: 'early' }], 9).id, 'late', 'script order, not array order');
+});

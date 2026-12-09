@@ -1,6 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { downloadBlob } from '../lib/boardExport';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { BoardOrientation } from '../lib/boardOrientation';
+import { KEYS, keyHint, shortcutOf } from '../lib/palette';
 import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
 import type { NarrationTrack } from './useNarration';
@@ -23,9 +23,7 @@ const subtitleTextId = 'subtitle-text';
 
 const ERRORS_COLLAPSED_ROWS = 3;
 
-const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
-
-type LineJump = { field: 'script' | 'subtitle'; line: number };
+export type LineJump = { field: 'script' | 'subtitle'; line: number };
 
 function revealLine(el: HTMLTextAreaElement, line: number): void {
   const lines = el.value.split('\n');
@@ -97,7 +95,13 @@ type SidePanelProps = {
   scriptFileName: string | null;
   canUndo: boolean;
   onUndo: () => void;
+  canRedo: boolean;
+  onRedo: () => void;
   onImportScript: (file: File) => void;
+  onExportScript: () => void;
+  jump: LineJump | null;
+  onJump: (target: LineJump | null) => void;
+  onSeekLine: (field: LineJump['field'], line: number) => void;
 
   onNewScript: () => void;
   fenText: string;
@@ -109,6 +113,7 @@ type SidePanelProps = {
   subtitleFileName: string | null;
   onImportSubtitles: (file: File) => void;
   narration: NarrationTrack | null;
+  narrationPending: string | null;
   onImportNarration: (file: File) => void;
   onClearNarration: () => void;
 
@@ -129,18 +134,14 @@ type SidePanelProps = {
 };
 
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
-  const [jump, setJump] = useState<LineJump | null>(null);
-  const jumpTo = (target: LineJump) => {
-    p.onTab(target.field === 'script' ? 'script' : 'setup');
-    setJump({ ...target });
-  };
+  const { jump, onJump } = p;
   useLayoutEffect(() => {
     if (!jump) return;
     const el = document.getElementById(jump.field === 'script' ? scriptTextId : subtitleTextId);
     if (!(el instanceof HTMLTextAreaElement)) return;
-    setJump(null);
+    onJump(null);
     revealLine(el, jump.line);
-  }, [jump, p.tab]);
+  }, [jump, onJump, p.tab]);
 
   const errorRows = collectErrorRows(p);
 
@@ -193,16 +194,26 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         {p.tab === 'script' && (
           <div className="panel-tools">
             {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
-            {p.canUndo && (
-              <button
-                type="button"
-                className="upload-btn undo-btn"
-                aria-label="Undo last edit"
-                onClick={p.onUndo}
-              >
-                Undo
-              </button>
-            )}
+            <button
+              type="button"
+              className="upload-btn undo-btn"
+              aria-label="Undo last edit"
+              title={`Undo${keyHint('undo')}`}
+              disabled={!p.canUndo}
+              onClick={p.onUndo}
+            >
+              {UNDO_GLYPH}
+            </button>
+            <button
+              type="button"
+              className="upload-btn undo-btn"
+              aria-label="Redo last undone edit"
+              title={`Redo${keyHint('redo')}`}
+              disabled={!p.canRedo}
+              onClick={p.onRedo}
+            >
+              {REDO_GLYPH}
+            </button>
             <button
               type="button"
               className="upload-btn"
@@ -223,12 +234,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
               className="upload-btn export-btn"
               aria-label="Export script file"
               disabled={!p.scriptText.trim()}
-              onClick={() =>
-                downloadBlob(
-                  new Blob([p.scriptText], { type: 'text/plain' }),
-                  p.scriptFileName ?? DEFAULT_SCRIPT_FILE_NAME,
-                )
-              }
+              onClick={p.onExportScript}
             >
               Export
             </button>
@@ -242,15 +248,37 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         aria-labelledby={p.tab === 'script' ? scriptTabId : setupTabId}
       >
         {p.tab === 'script' ? <ScriptPage {...p} /> : <SetupPage {...p} />}
-        <ErrorsBand rows={errorRows} {...p} onJump={jumpTo} />
+        <ErrorsBand rows={errorRows} {...p} />
       </div>
     </aside>
   );
 });
 
+const historyGlyph = (flip: boolean) => (
+  <svg
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <g transform={flip ? 'translate(24 0) scale(-1 1)' : undefined}>
+      <path d="M8.5 5 4 9.5 8.5 14" />
+      <path d="M4 9.5h10a5 5 0 0 1 0 10h-3" />
+    </g>
+  </svg>
+);
+const UNDO_GLYPH = historyGlyph(false);
+const REDO_GLYPH = historyGlyph(true);
+
 const TIMESTAMP_RE = /^(\s*\[[^\]]*\])(.*)$/;
 const CUE_INDEX_RE = /^\s*\d+\s*$/;
 const CUE_TIME_MARK = '-->';
+const SCRIPT_PLACEHOLDER = '[00:01] e4\n[00:02.5] hl e4\n[00:04] e5\n[00:05.5] e2->e4';
 const SUBTITLE_PLACEHOLDER = '1\n00:00:01,000 --> 00:00:04,000\nCentral control is established.';
 
 const CodeLine = memo(function CodeLine({
@@ -296,6 +324,8 @@ const CodeEditor = memo(function CodeEditor({
   stamped = false,
   activeFrom,
   activeTo,
+  field,
+  onSeekLine,
 }: {
   id: string;
   text: string;
@@ -307,6 +337,8 @@ const CodeEditor = memo(function CodeEditor({
   stamped?: boolean;
   activeFrom: number;
   activeTo: number;
+  field: LineJump['field'];
+  onSeekLine: (field: LineJump['field'], line: number) => void;
 }) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -349,8 +381,34 @@ const CodeEditor = memo(function CodeEditor({
         placeholder={placeholder}
         aria-labelledby={labelledBy}
         onChange={(e) => onText(e.target.value)}
+        onKeyDown={(e) => {
+          if (shortcutOf(e) !== KEYS.seekLine) return;
+          e.preventDefault();
+          const { value, selectionStart } = e.currentTarget;
+          onSeekLine(field, value.slice(0, selectionStart).split('\n').length);
+        }}
         onScroll={(e) => {
           if (backdropRef.current) backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+        }}
+      />
+      <div
+        className="code-gutter"
+        aria-hidden="true"
+        title={`Seek to this line${keyHint('seekLine')}`}
+        onWheel={(e) => {
+          if (textRef.current) textRef.current.scrollTop += e.deltaY;
+        }}
+        onClick={(e) => {
+          const text = textRef.current;
+          const rows = backdropRef.current?.children;
+          if (!text || !rows) return;
+          const y = e.clientY - text.getBoundingClientRect().top + text.scrollTop;
+          for (let i = 0; i < rows.length; i++) {
+            const row = rows[i] as HTMLElement;
+            if (y >= row.offsetTop + row.offsetHeight) continue;
+            onSeekLine(field, i + 1);
+            return;
+          }
         }}
       />
     </div>
@@ -374,9 +432,12 @@ function ScriptPage(p: SidePanelProps) {
         kinds={kinds}
         onText={p.onScriptText}
         labelledBy={editorLabelId}
+        placeholder={SCRIPT_PLACEHOLDER}
         stamped
         activeFrom={p.activeLine}
         activeTo={p.activeLine}
+        field="script"
+        onSeekLine={p.onSeekLine}
       />
     </>
   );
@@ -405,12 +466,15 @@ function SubtitleEditor(p: SidePanelProps) {
       placeholder={SUBTITLE_PLACEHOLDER}
       activeFrom={p.activeSubtitleLine}
       activeTo={activeTo}
+      field="subtitle"
+      onSeekLine={p.onSeekLine}
     />
   );
 }
 
 function SetupPage(p: SidePanelProps) {
   const { narration } = p;
+  const narrationName = p.narrationPending ?? narration?.name;
   return (
     <>
       <h2 className="sr-only">Setup</h2>
@@ -467,21 +531,19 @@ function SetupPage(p: SidePanelProps) {
         <div className="subtitle-editor-head">
           <label id={narrationLabelId} htmlFor={narrationFileInputId}>Narration audio</label>
           <div className="subtitle-actions">
+            {narrationName && <span className="subtitle-file">{narrationName}</span>}
+            {narration && !p.narrationPending && (
+              <span className="narration-duration">{fmtTime(narration.duration, 'always')}</span>
+            )}
             {narration && (
-              <>
-                <span className="subtitle-file">{narration.name}</span>
-                <span className="narration-duration">
-                  {fmtTime(narration.duration, 'always')}
-                </span>
-                <button
-                  type="button"
-                  className="upload-btn"
-                  aria-label="Remove narration audio"
-                  onClick={p.onClearNarration}
-                >
-                  Remove
-                </button>
-              </>
+              <button
+                type="button"
+                className="upload-btn"
+                aria-label="Remove narration audio"
+                onClick={p.onClearNarration}
+              >
+                Remove
+              </button>
             )}
             <ImportButton
               id={narrationFileInputId}
@@ -520,11 +582,7 @@ function collectErrorRows(p: SidePanelProps): ErrorRow[] {
   return rows;
 }
 
-function ErrorsBand({
-  rows,
-  onJump,
-  ...p
-}: SidePanelProps & { rows: ErrorRow[]; onJump: (target: LineJump) => void }) {
+function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
   if (rows.length === 0) return null;
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
@@ -537,7 +595,7 @@ function ErrorsBand({
               type="button"
               className="err-line err-jump"
               aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
-              onClick={() => onJump(row.jump!)}
+              onClick={() => p.onJump(row.jump!)}
             >
               {row.tag}
             </button>

@@ -51,6 +51,7 @@
   --errors-bg: rgba(207, 93, 93, 0.08);
   --errors-border: rgba(207, 93, 93, 0.3);
   --shadow-float: 0 14px 36px -14px rgba(0, 0, 0, 0.45), 0 2px 8px -4px rgba(0, 0, 0, 0.25);
+  --shadow-popover: 0 0 0 1px var(--line-strong), var(--shadow-float);
 
   --radius-hairline: 2px;
   --radius-xs: 5px;
@@ -177,6 +178,29 @@ button {
   white-space: nowrap;
 }
 .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+kbd {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cmd-btn {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 5px 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 12.5px; font-weight: 600;
+  transition: background var(--duration-state), color var(--duration-state);
+}
+.cmd-btn:hover { background: var(--hover); color: var(--text); }
+.cmd-btn kbd {
+  padding: 3px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .export-board-label-compact { display: none; }
 
 .speed-group,
@@ -242,6 +266,7 @@ button {
 .present-btn.export-board-btn:hover { background: var(--hover); }
 .present-btn::before,
 .present-toggle::before,
+.cmd-btn::before,
 .mute-btn::before {
   content: '';
   position: absolute;
@@ -820,6 +845,7 @@ input.t-now {
   position: absolute;
   inset: -6px -2px;
 }
+.undo-btn { width: 28px; padding: 0; }
 .file-input { display: none; }
 
 .editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -881,7 +907,7 @@ input.t-now {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--raised);
-  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-float);
+  box-shadow: var(--shadow-popover);
   color: var(--text);
   font-weight: 400;
   line-height: 1.5;
@@ -980,6 +1006,14 @@ input.t-now {
   color: var(--text-faint);
   opacity: 1;
 }
+.code-gutter {
+  z-index: 1;
+  justify-self: start;
+  width: var(--code-gutter);
+  cursor: pointer;
+  transition: background var(--duration-state);
+}
+.code-gutter:hover { background: var(--hover); }
 
 .fen-field {
   display: grid;
@@ -1109,6 +1143,129 @@ input.t-now {
     box-shadow: 0 0 0 1px rgba(207, 93, 93, 0.7);
   }
 }
+
+.palette {
+  top: 14vh;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(452px, 72vh);
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+.palette[open] { display: flex; flex-direction: column; }
+.palette::backdrop { background: rgba(15, 21, 37, 0.32); }
+.palette-input {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+}
+.palette-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+.palette-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.palette-row[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.palette-empty {
+  padding: 8px;
+  color: var(--text-faint);
+  font-size: 12.5px;
+}
+
+.notice {
+  position: fixed;
+  top: calc(var(--topbar-height) + 48px);
+  right: 16px;
+  z-index: 30;
+  display: flex; align-items: center; gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  animation: notice-in var(--duration-state) ease-out;
+}
+.notice-text {
+  min-width: 0;
+  padding: 6px 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.notice-undo {
+  position: relative;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-weight: 650;
+  transition: background var(--duration-state);
+}
+.notice-undo:hover { background: var(--accent-soft); }
+.notice-undo::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+.drop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  pointer-events: none;
+}
+.drop-veil span {
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-popover);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stage-frame { view-transition-name: stage; }
+::view-transition-group(*) { animation-duration: 200ms; }
 
 @media (max-width: 1240px) {
   .main {
@@ -1308,7 +1465,9 @@ input.t-now {
 
   .header { padding: 0 10px; gap: 8px; }
   .app-sub,
+  .cmd-label,
   .theme-label { display: none; }
+  .cmd-btn { padding-left: 5px; }
   .theme-btn { padding: 0 7px; }
   .export-board-btn { width: 44px; padding-inline: 0; }
   .export-board-label-wide { display: none; }
@@ -1391,6 +1550,7 @@ input.t-now {
   .play-btn:active { transform: none; }
   .marker[data-aim], .marker:focus-visible { --marker-grow: 1; }
   .app--present .controls { transition: none; }
+  .notice { animation: none; }
   .capture-flash {
     opacity: min(var(--capture-opacity, 0), 0.42);
     transform: scale(1);

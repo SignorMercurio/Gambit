@@ -218,13 +218,29 @@ export function planMoveGesture(
 }
 
 const UNDO_LIMIT = 100;
-export function nextUndoStack(
-  stack: string[],
+type ScriptHistory = { undo: string[]; redo: string[]; typing: boolean };
+export const EMPTY_HISTORY: ScriptHistory = { undo: [], redo: [], typing: false };
+export type HistoryStep = 'push' | 'type' | 'undo' | 'redo';
+
+export function nextHistory(
+  history: ScriptHistory,
   prior: string,
   next: string,
-  mode?: 'push' | 'pop',
-): string[] {
-  if (mode === 'pop') return stack.slice(0, -1);
-  if (mode !== 'push') return [];
-  return next === prior ? stack : [...stack, prior].slice(-UNDO_LIMIT);
+  step: HistoryStep,
+): ScriptHistory {
+  if (step === 'undo') {
+    return { undo: history.undo.slice(0, -1), redo: [...history.redo, prior], typing: false };
+  }
+  if (step === 'redo') {
+    return { undo: [...history.undo, prior], redo: history.redo.slice(0, -1), typing: false };
+  }
+  if (next === prior) return history;
+  if (step === 'type' && history.typing) {
+    return history.redo.length > 0 ? { ...history, redo: [] } : history;
+  }
+  return {
+    undo: [...history.undo, prior].slice(-UNDO_LIMIT),
+    redo: [],
+    typing: step === 'type',
+  };
 }

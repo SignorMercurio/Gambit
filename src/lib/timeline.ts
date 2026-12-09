@@ -212,6 +212,17 @@ export function activeAskAt(
   return null;
 }
 
+export function lastAtLine<T extends { line: number }>(
+  items: readonly T[],
+  line: number,
+): T | undefined {
+  let reached: T | undefined;
+  for (const item of items) {
+    if (item.line <= line && (!reached || item.line >= reached.line)) reached = item;
+  }
+  return reached;
+}
+
 export function lastEventIndexAt(events: TimelineEvent[], time: number): number {
   let lo = 0;
   let hi = events.length;
