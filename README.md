@@ -86,6 +86,31 @@ Open the **Setup** tab to paste SRT text or import a `.srt` file. Subtitle cues 
 Central control is established.
 ```
 
+## Commands and shortcuts
+
+Press `⌘K` / `Ctrl+K`, or **Commands** in the header, for the command palette. It
+lists every action available right now with its shortcut; typing a time (`1:23`)
+or a line (`L12`) jumps there instead.
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play / pause |
+| `←` `→` | Step 1 second; with `Shift` 0.1 second, with `Alt` one event |
+| `0` | Rewind to start |
+| `[` `]` | Slower / faster |
+| `P` | Present mode (`Esc` exits) |
+| `F` | Flip the board |
+| `M` | Mute or unmute the move sound |
+| `E` | Export the board PNG |
+| `1` `2` | Script / Setup tab |
+| `⌘Z` `⇧⌘Z` | Undo / redo script edits |
+| `F8` | Go to the next error |
+| `⌘↵` | In an editor, seek to the caret's line (or click its line number) |
+
+Drop a script, an `.srt` file, or narration audio anywhere on the window to import
+it. Clearing or replacing the script, the subtitles, or the narration shows an
+**Undo** for a few seconds.
+
 ## Development
 
 ```sh
