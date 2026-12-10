@@ -114,7 +114,8 @@ it. Clearing or replacing the script, the subtitles, or the narration shows an
 ## Development
 
 ```sh
-npm test          # node --test "test/*.test.mjs", one file per module
+npm test              # node --test "test/*.test.mjs", one file per module
+npm run test:browser  # motion and storage in a real Chromium; set $CHROME if none is found
 npm run build
 ```
 

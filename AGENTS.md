@@ -6,6 +6,7 @@ deterministic, recordable chess board driven by a small timestamped script.
 ```sh
 npm run dev        # Vite, usually http://127.0.0.1:5173/
 npm test           # the specification; CI runs it and the build
+npm run test:browser  # motion and storage in a real Chromium; run after UI changes
 npm run build      # typechecks, then bundles
 ```
 
