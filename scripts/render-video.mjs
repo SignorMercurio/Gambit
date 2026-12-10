@@ -7,13 +7,9 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { findChrome, launchBrowser, waitFor } from './chrome.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CHROME_CANDIDATES = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/Applications/ego lite.app/Contents/MacOS/ego lite',
-];
 const CLICK_VOLUME = 0.5;
 const AUDIO_RATE = 48000;
 const CHUNK_FRAMES = 250;
@@ -41,7 +37,7 @@ for (const key of ['script', 'out']) {
 }
 if (existsSync(opt.out)) fail(`${opt.out} already exists`);
 const fps = Number(opt.fps);
-const chromePath = opt.chrome ?? CHROME_CANDIDATES.find((p) => existsSync(p));
+const chromePath = findChrome(opt.chrome);
 if (!chromePath) fail('no Chromium-family browser found; pass --chrome');
 
 function fail(message) {
@@ -55,80 +51,6 @@ function mediaDuration(file) {
       .toString()
       .trim(),
   );
-}
-
-async function connect(wsUrl) {
-  const ws = new WebSocket(wsUrl);
-  await new Promise((ok, ko) => {
-    ws.onopen = ok;
-    ws.onerror = () => ko(new Error(`cannot open ${wsUrl}`));
-  });
-  let nextId = 1;
-  const pending = new Map();
-  ws.onmessage = ({ data }) => {
-    const msg = JSON.parse(data);
-    const waiter = pending.get(msg.id);
-    if (!waiter) return;
-    pending.delete(msg.id);
-    if (msg.error) waiter.ko(new Error(`${waiter.method}: ${msg.error.message}`));
-    else waiter.ok(msg.result);
-  };
-  const send = (method, params = {}) =>
-    new Promise((ok, ko) => {
-      const id = nextId++;
-      pending.set(id, { ok, ko, method });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const evaluate = async (expression) => {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-    return result.value;
-  };
-  return { send, evaluate };
-}
-
-async function waitFor(page, expression, what, ms = 20_000) {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    if (await page.evaluate(expression).catch(() => false)) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
-
-async function launchBrowser(profile) {
-  const proc = spawn(
-    chromePath,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--hide-scrollbars',
-      '--mute-audio',
-    ],
-    { stdio: 'ignore' },
-  );
-  const portFile = join(profile, 'DevToolsActivePort');
-  const until = Date.now() + 15_000;
-  let endpoint;
-  while (!(endpoint = await readFile(portFile, 'utf8').catch(() => '')).includes('/devtools/browser/')) {
-    if (Date.now() > until) throw new Error('browser did not start');
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  const [port, path] = endpoint.split('\n');
-  const origin = `ws://127.0.0.1:${port.trim()}`;
-  const control = await connect(origin + path.trim());
-  const openPage = async () => {
-    const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', newWindow: true });
-    return connect(`${origin}/devtools/page/${targetId}`);
-  };
-  return { proc, openPage };
 }
 
 function run(cmd, args) {
@@ -153,7 +75,7 @@ async function writeClickTrack(clickTimes, seconds, file) {
 }
 
 const work = await mkdtemp(join(tmpdir(), 'gambit-render-'));
-const { proc: browser, openPage } = await launchBrowser(join(work, 'profile'));
+const browser = await launchBrowser(chromePath, join(work, 'profile'));
 try {
   const width = Number(opt.width);
   const height = Number(opt.height);
@@ -171,7 +93,7 @@ try {
   const renderUrl = new URL(opt.url);
   renderUrl.searchParams.set('render', '');
   const openRenderView = async (seedDrafts) => {
-    const page = await openPage();
+    const page = await browser.openPage();
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
     await page.send('Page.enable');
     if (seedDrafts) {
@@ -298,8 +220,6 @@ try {
   const took = (Date.now() - started) / 1000;
   console.log(JSON.stringify({ out: resolve(opt.out), frames, seconds: frames / fps, clicks: clickTimes.length, renderSeconds: Math.round(took) }));
 } finally {
-  const exited = new Promise((r) => browser.once('exit', r));
-  browser.kill();
-  await exited;
+  await browser.close();
   await rm(work, { recursive: true, force: true, maxRetries: 3 });
 }
