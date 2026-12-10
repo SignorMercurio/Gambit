@@ -135,7 +135,7 @@ export function ghostOut(
     height: `${box.height}px`,
     margin: '0',
     pointerEvents: 'none',
-    zIndex: '15',
+    zIndex: 'var(--z-leaving)',
   });
   node.inert = true;
   node.setAttribute('aria-hidden', 'true');

@@ -92,6 +92,13 @@
   --duration-state: 150ms;
   --duration-chip-reject: 650ms;
 
+  --z-leaving: 15;
+  --z-dock: 20;
+  --z-notice: 30;
+  --z-drop: 40;
+  --z-palette-veil: 44;
+  --z-palette: 45;
+
   --font-ui: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC',
     'Source Han Sans SC', 'Microsoft YaHei';
@@ -1188,7 +1195,7 @@ input.t-now {
 .palette-veil {
   position: fixed;
   inset: 0;
-  z-index: 44;
+  z-index: var(--z-palette-veil);
   pointer-events: none;
 }
 .palette-input {
@@ -1245,7 +1252,7 @@ input.t-now {
   position: fixed;
   top: calc(var(--topbar-height) + 48px);
   right: 16px;
-  z-index: 30;
+  z-index: var(--z-notice);
   display: flex; align-items: center; gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
   padding: 4px 4px 4px 12px;
@@ -1286,7 +1293,7 @@ input.t-now {
 .drop-veil {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-drop);
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
@@ -1412,7 +1419,7 @@ input.t-now {
   bottom: var(--present-bar-inset);
   transform: translateX(-50%);
   width: min(920px, 100vw - 24px);
-  z-index: 20;
+  z-index: var(--z-dock);
   grid-template-columns: auto auto auto minmax(0, 1fr) auto auto;
   grid-template-areas:
     'play rewind time . prefs present'

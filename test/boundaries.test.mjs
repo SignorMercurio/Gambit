@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { layers } from './css.mjs';
 
 const root = new URL('../src/', import.meta.url);
 const files = (await readdir(root, { recursive: true })).filter((f) => /\.tsx?$/.test(f)).sort();
@@ -107,4 +108,26 @@ test('every scripted animation is gated by the motion level', async () => {
     assert.ok(calls.has('motionLevel'), `${path} animates, so it must ask whether motion is allowed`);
   }
   assert.ok(animating >= 3, 'the walk finds the files that animate');
+});
+
+test('a script stacks an element on a named layer, or below them all', () => {
+  const table = new Map(layers().map(([name, level]) => [`var(${name})`, level]));
+  const floor = Math.min(...table.values());
+  const named = new Set();
+  for (const [path, source] of sources) {
+    const visit = (node) => {
+      if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'zIndex') {
+        const value = node.initializer;
+        if (ts.isStringLiteralLike(value)) {
+          assert.ok(table.has(value.text), `${path} stacks at ${value.text}; name a layer from the :root table`);
+          named.add(value.text);
+        } else if (ts.isNumericLiteral(value)) {
+          assert.ok(Number(value.text) < floor, `${path} stacks at ${value.text}, among the app's layers`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  assert.ok(named.size >= 2, 'the walk finds the scripted layers');
 });

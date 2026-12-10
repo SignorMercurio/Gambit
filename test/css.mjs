@@ -16,6 +16,9 @@ export const cssRule = (selector, anchor = '') => {
   return rule;
 };
 
+export const layers = () =>
+  [...cssRule(':root').matchAll(/(--z-[\w-]+):\s*(\d+);/g)].map((m) => [m[1], Number(m[2])]);
+
 export const cssNum = (source, prop) => {
   const m = source.match(new RegExp(`(?:^|[;{\\s])${prop}:\\s*(-?[\\d.]+)`));
   assert.ok(m, `${prop} is declared as a number so the geometry stays derivable`);

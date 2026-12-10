@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareStyles, cssRules, cssRule, cssNum, cssLengths, styleRegions, mediaRegions, axis, contrast, palette, rgbOf } from './css.mjs';
+import { bareStyles, cssRules, cssRule, cssNum, layers, cssLengths, styleRegions, mediaRegions, axis, contrast, palette, rgbOf } from './css.mjs';
 
 test('the recording frame is an authored size, never viewport-derived', async () => {
   assert.match(bareStyles, /--artifact-fit-width:\s*var\(--artifact-width\)/);
@@ -594,5 +594,23 @@ test('the wordmark is the largest chrome text', async () => {
   const wordmark = cssNum(cssRule('.app-title'), 'font-size');
   for (const [, n] of bareStyles.matchAll(/font-size:\s*([\d.]+)px/g)) {
     assert.ok(Number(n) <= wordmark, `${n}px text outranks the ${wordmark}px wordmark`);
+  }
+});
+
+test("the app's layers are ordered once, bottom to top, in the token sheet", async () => {
+  const table = layers();
+  assert.ok(table.length >= 5, 'the layer table is found in :root');
+  for (let i = 1; i < table.length; i++) {
+    assert.ok(table[i][1] > table[i - 1][1], `${table[i][0]} is declared above ${table[i - 1][0]}, so it stacks above it`);
+  }
+  const floor = table[0][1];
+  const stacked = [...bareStyles.matchAll(/z-index:\s*([^;]+);/g)].map((m) => m[1].trim());
+  assert.ok(stacked.length >= 10, 'the walk finds the sheet\'s z-index declarations');
+  for (const value of stacked) {
+    if (value.startsWith('var(')) {
+      assert.ok(table.some(([name]) => value === `var(${name})`), `${value} is a layer the table declares`);
+    } else {
+      assert.ok(Number(value) < floor, `z-index ${value} reaches the app's layers; give it a name in :root`);
+    }
   }
 });

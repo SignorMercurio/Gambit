@@ -98,7 +98,7 @@ function leave(dialog: HTMLDialogElement, quick: boolean, trigger: Element | nul
     height: `${height}px`,
     maxHeight: 'none',
     margin: '0',
-    zIndex: '45',
+    zIndex: 'var(--z-palette)',
     pointerEvents: 'none',
     transformOrigin: '0 0',
     scale: `${box.width / width} ${box.height / height}`,
