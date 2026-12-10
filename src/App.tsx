@@ -856,7 +856,7 @@ export default function App() {
           </div>
           <button
             {...exportButtonProps}
-            className="present-btn export-board-btn"
+            className="present-btn present-btn--quiet export-board-btn"
           >
             <span className="export-board-label-wide">
               {EXPORT_LABELS[boardExport.status]}

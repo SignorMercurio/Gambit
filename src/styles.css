@@ -152,6 +152,24 @@ button {
   min-height: 100dvh;
 }
 
+.crash {
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  gap: 12px;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.crash-title { margin: 0; font-size: 13px; font-weight: 650; }
+.crash-text {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.crash-actions { display: flex; gap: 8px; margin-top: 4px; }
+
 .header {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: var(--topbar-height);
@@ -273,12 +291,12 @@ kbd {
   font-size: 12.5px;
 }
 .present-btn:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
-.present-btn.export-board-btn {
+.present-btn--quiet {
   background: transparent;
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
-.present-btn.export-board-btn:hover { background: var(--hover); }
+.present-btn--quiet:hover { background: var(--hover); }
 .present-btn::before,
 .present-toggle::before,
 .cmd-btn::before,

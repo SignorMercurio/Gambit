@@ -131,3 +131,14 @@ test('a script stacks an element on a named layer, or below them all', () => {
   }
   assert.ok(named.size >= 2, 'the walk finds the scripted layers');
 });
+
+test('the whole app renders inside the error boundary', () => {
+  let guarded = false;
+  const visit = (node, inside) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText() === 'ErrorBoundary') inside = true;
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText() === 'App') guarded = inside;
+    ts.forEachChild(node, (child) => visit(child, inside));
+  };
+  visit(sources.get('main.tsx'), false);
+  assert.ok(guarded, 'main.tsx mounts <App /> under <ErrorBoundary>, so a render error is not a blank page');
+});
