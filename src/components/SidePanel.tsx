@@ -564,11 +564,11 @@ type ErrorRow = { tag: string; text: string; id?: string; jump?: LineJump };
 function collectErrorRows(p: SidePanelProps): ErrorRow[] {
   const rows: ErrorRow[] = [];
   if (p.fenError) rows.push({ tag: 'FEN', text: p.fenError, id: fenErrorId });
-  if (p.narrationError) rows.push({ tag: 'AUD', text: p.narrationError, id: narrationErrorId });
+  if (p.narrationError) rows.push({ tag: 'Audio', text: p.narrationError, id: narrationErrorId });
   if (p.boardExportError) rows.push({ tag: 'PNG', text: p.boardExportError });
-  if (p.scriptEditError) rows.push({ tag: 'EDIT', text: p.scriptEditError });
+  if (p.scriptEditError) rows.push({ tag: 'Edit', text: p.scriptEditError });
   if (p.scriptImportError) {
-    rows.push({ tag: 'SCRIPT', text: p.scriptImportError, id: scriptImportErrorId });
+    rows.push({ tag: 'Script', text: p.scriptImportError, id: scriptImportErrorId });
   }
   if (p.subtitleImportError) {
     rows.push({ tag: 'SRT', text: p.subtitleImportError, id: subtitleImportErrorId });

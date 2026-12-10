@@ -895,7 +895,7 @@ export default function App() {
                   {...exportButtonProps}
                   className="present-toggle"
                 >
-                  {EXPORT_GLYPHS[boardExport.status]}
+                  {EXPORT_LABELS[boardExport.status]}
                 </button>
                 <button
                   type="button"
@@ -905,7 +905,7 @@ export default function App() {
                   aria-label="Toggle move list"
                   title="Move list"
                 >
-                  PGN
+                  Moves
                 </button>
                 <button
                   type="button"

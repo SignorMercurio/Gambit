@@ -525,6 +525,19 @@ test('no gradient text', async () => {
   assert.doesNotMatch(bareStyles, /background-clip:\s*text/);
 });
 
+test('labels are typed in the case they are read in', async () => {
+  assert.doesNotMatch(bareStyles, /text-transform/, 'an acronym is typed in capitals; a word is not shouted by CSS');
+});
+
+test('nothing loops: an animation answers one real event and ends', async () => {
+  assert.doesNotMatch(bareStyles, /\binfinite\b/, 'a looping animation is a pulse with no state behind it');
+});
+
+test('error prose reads in the interface face; only its line tag is code', async () => {
+  assert.doesNotMatch(cssRule('.err-row'), /font-family/);
+  assert.match(cssRule('.err-line'), /font-family:\s*var\(--font-mono\)/);
+});
+
 test('fonts block rather than swap, and load from this origin', async () => {
   const faces = cssRules('@font-face');
   assert.ok(faces.length > 0);

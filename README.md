@@ -51,11 +51,11 @@ active.
 
 ## Board PNG export
 
-Use **Export PNG** in the editor header, or **PNG** in Present mode, to download
+Use **Export PNG** in the editor header or the Present bar to download
 the currently visible board as a 1440×1440 image. The export keeps the current
 orientation, coordinates, pieces, highlights, arrows, last-move tint, checks,
 capture effects, annotation badges, and mind's-eye frame. Subtitles, controls,
-PGN, and in-progress editing gestures are excluded. Browser zoom and the board's
+the move list, and in-progress editing gestures are excluded. Browser zoom and the board's
 onscreen size do not change the output dimensions.
 
 The PNG is the frame on screen at the moment you click; playback and editing
