@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { BoardColumn, SPEEDS } from './components/BoardColumn';
 import { CommandPalette } from './components/CommandPalette';
@@ -7,6 +7,7 @@ import type { BoardOrientation } from './lib/boardOrientation';
 import type { MarkerKind } from './lib/tokens';
 import * as Chess from './lib/chess';
 import { DEFAULT_SCRIPT, DEFAULT_SUBTITLES } from './lib/defaults';
+import { DEFAULT_SCRIPT_FILE_NAME, DRAFT_KEYS, DRAFTS_REFUSED, drafts } from './lib/drafts';
 import { createClock, useClockValue } from './lib/clock';
 import { moveSoundEnabled } from './lib/moveSound';
 import { getActiveSubtitle, getSubtitleEnd, parseSrt } from './lib/subtitles';
@@ -92,21 +93,12 @@ const THEME_ICONS: Record<Theme, React.ReactElement> = {
   dark: themeIcon(<path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z" />),
 };
 
-const DRAFT_KEYS = {
-  script: 'gambit:draft:script',
-  subtitles: 'gambit:draft:subtitles',
-  fen: 'gambit:draft:start-fen',
-  orientation: 'gambit:draft:board-orientation',
-  presentPgn: 'gambit:draft:present-pgn',
-  moveSound: 'gambit:draft:move-sound',
-} as const;
-
 const PRESENT_IDLE_MS = 2000;
 const NOTICE_MS = 8000;
-const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
 const IMPORT_ACCEPT = '.gambit,.txt,.srt,text/plain,audio/*';
 
 type Notice = { id: number; text: string; undo?: () => void; scope?: 'script' | 'subtitles' };
+const STORAGE_NOTICE: Notice = { id: 0, text: DRAFTS_REFUSED };
 
 const SCRIPT_CHANGED_DURING_GESTURE_ERROR =
   'Cannot record this gesture because the script changed while the pointer was held. Try again from the updated position.';
@@ -140,24 +132,11 @@ const reflowStage = (apply: () => void, duration: number) =>
 const lostWork = (lost: string, next: string) => lost.trim() !== '' && lost !== next;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
 
-function saveDraft(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-  }
-}
-
 function useDraftText(key: string, fallback: string) {
-  const [value, setValue] = useState(() => {
-    try {
-      return window.localStorage.getItem(key) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  });
+  const [value, setValue] = useState(() => drafts.read(key, fallback));
   useEffect(() => {
-    const id = window.setTimeout(() => saveDraft(key, value), 300);
-    const flush = () => saveDraft(key, value);
+    const id = window.setTimeout(() => drafts.save(key, value), 300);
+    const flush = () => drafts.save(key, value);
     window.addEventListener('pagehide', flush);
     return () => {
       window.clearTimeout(id);
@@ -267,6 +246,8 @@ export default function App() {
     const id = window.setTimeout(() => setNotice(null), NOTICE_MS);
     return () => window.clearTimeout(id);
   }, [notice]);
+  const draftsRefused = useSyncExternalStore(drafts.subscribe, drafts.refused);
+  const shownNotice = notice ?? (draftsRefused ? STORAGE_NOTICE : null);
 
   const duration = useMemo(() => {
     return playbackDuration(
@@ -1019,10 +1000,10 @@ export default function App() {
           e.currentTarget.value = '';
         }}
       />
-      {notice && (
-        <div className="notice" role="status" key={notice.id}>
-          <span className="notice-text">{notice.text}</span>
-          {notice.undo && (
+      {shownNotice && (
+        <div className="notice" role="status" key={shownNotice.id}>
+          <span className="notice-text">{shownNotice.text}</span>
+          {shownNotice.undo && (
             <button type="button" className="notice-undo" onClick={runNoticeUndo}>
               Undo
             </button>
