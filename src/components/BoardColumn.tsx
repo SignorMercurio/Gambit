@@ -3,6 +3,7 @@ import { AskCard } from './AskCard';
 import { Board } from './Board';
 import { useLatest } from './useLatest';
 import { useRovingTabIndex } from './useRovingTabIndex';
+import { usePill } from './useSlidingMark';
 import type { BoardOrientation } from '../lib/boardOrientation';
 import type { GameState } from '../lib/chess';
 import { useClockTime, type Clock } from '../lib/clock';
@@ -349,11 +350,14 @@ export function BoardColumn(p: BoardColumnProps) {
     [subtitleCues, duration, activeSubtitle],
   );
   const zoomIndex = TIMELINE_ZOOMS.indexOf(zoom);
+  const speedRef = useRef<HTMLDivElement>(null);
+  usePill(speedRef);
   const transportPrefs = useMemo(
     () => (
       <div className="transport-prefs">
         <div
           className="speed-group"
+          ref={speedRef}
           role="group"
           aria-label="Playback speed"
           title={`Slower${keyHint('slower')} · Faster${keyHint('faster')}`}

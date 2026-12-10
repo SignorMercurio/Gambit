@@ -211,6 +211,7 @@ kbd {
   padding: 2px;
   border-radius: var(--radius-md);
   background: var(--raised);
+  isolation: isolate;
 }
 .speed-btn,
 .view-btn,
@@ -230,9 +231,16 @@ kbd {
 .mute-btn:hover { color: var(--text); }
 .speed-btn[aria-pressed='true'],
 .view-btn[aria-pressed='true'],
-.theme-btn[aria-pressed='true'] {
+.theme-btn[aria-pressed='true'] { color: var(--text); }
+.speed-btn[aria-pressed='true']::after,
+.view-btn[aria-pressed='true']::after,
+.theme-btn[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--seg-on);
-  color: var(--text);
   box-shadow: 0 0 0 1px var(--line);
 }
 .speed-btn::before,
@@ -412,8 +420,18 @@ kbd {
   align-items: center;
   min-width: 0;
   padding: 9px 16px 8px;
-  background: var(--panel);
+  position: relative;
+  isolation: isolate;
+  border-top: 1px solid transparent;
+}
+.controls::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 0;
+  z-index: -1;
   border-top: 1px solid var(--line);
+  background: var(--panel);
+  pointer-events: none;
 }
 .controls > .play-btn { grid-area: play; }
 .controls > .ctrl-btn { grid-area: rewind; }
@@ -796,13 +814,16 @@ input.t-now {
   padding: 0 10px;
   color: var(--text-muted);
   font-size: 13px; font-weight: 650;
-  box-shadow: inset 0 -2px 0 transparent;
-  transition: color var(--duration-state), box-shadow var(--duration-state);
+  transition: color var(--duration-state);
 }
 .tab-btn:hover { color: var(--text); }
-.tab-btn[aria-selected='true'] {
-  color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--accent);
+.tab-btn[aria-selected='true'] { color: var(--text); }
+.tab-btn[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
 }
 .panel-tools {
   display: flex;
@@ -945,6 +966,7 @@ input.t-now {
 }
 .code-backdrop {
   overflow: hidden;
+  isolation: isolate;
   color: var(--text);
   pointer-events: none;
   user-select: none;
@@ -967,9 +989,12 @@ input.t-now {
   text-decoration: none;
   white-space: nowrap;
 }
-.code-line[data-active] {
+.code-line[data-active]::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(-1 * var(--code-inset));
+  z-index: -1;
   background: var(--accent-soft);
-  box-shadow: calc(-1 * var(--code-inset)) 0 0 var(--accent-soft), var(--code-inset) 0 0 var(--accent-soft);
 }
 .code-line[data-active]::before { color: var(--accent); font-weight: 700; }
 .code-time,
@@ -1158,7 +1183,14 @@ input.t-now {
   box-shadow: var(--shadow-float);
 }
 .palette[open] { display: flex; flex-direction: column; }
-.palette::backdrop { background: rgba(15, 21, 37, 0.32); }
+.palette::backdrop,
+.palette-veil { background: rgba(15, 21, 37, 0.32); }
+.palette-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+}
 .palette-input {
   flex: 0 0 auto;
   height: 44px;
@@ -1182,8 +1214,10 @@ input.t-now {
   padding: 6px;
   overflow-y: auto;
   list-style: none;
+  isolation: isolate;
 }
 .palette-row {
+  position: relative;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 32px;
   padding: 0 8px;
@@ -1192,9 +1226,14 @@ input.t-now {
   font-size: 13px;
   cursor: pointer;
 }
-.palette-row[aria-selected='true'] {
+.palette-row[aria-selected='true'] { color: var(--text); }
+.palette-row[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--accent-soft);
-  color: var(--text);
 }
 .palette-empty {
   padding: 8px;
@@ -1263,9 +1302,6 @@ input.t-now {
   font-size: 13px;
   font-weight: 600;
 }
-
-.stage-frame { view-transition-name: stage; }
-::view-transition-group(*) { animation-duration: 200ms; }
 
 @media (max-width: 1240px) {
   .main {
@@ -1365,7 +1401,7 @@ input.t-now {
   padding: 0;
   background: none;
 }
-.app--present .present-moves {
+.present-moves {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 }
@@ -1383,10 +1419,14 @@ input.t-now {
     'timeline timeline timeline timeline timeline timeline';
   column-gap: 10px;
   padding: 10px 12px 12px;
+  border: 1px solid transparent;
+  transition: opacity var(--duration-state);
+}
+.app--present .controls::before {
+  inset: -1px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
-  transition: opacity var(--duration-state);
 }
 .app--present .play-btn { width: 44px; }
 .app--present .present-controls {
@@ -1425,6 +1465,7 @@ input.t-now {
   width: 100%;
   overflow-y: auto;
   padding: 14px 16px;
+  isolation: isolate;
 }
 .present-row {
   display: grid;
@@ -1444,11 +1485,21 @@ input.t-now {
   border-radius: var(--radius-xs);
   padding: 3px 8px;
   justify-self: start;
+  position: relative;
+  transition: color var(--duration-state);
 }
 .present-mv.past { color: var(--text); }
 .present-mv.current {
-  background: var(--accent);
   color: var(--accent-ink);
+  transition: color var(--duration-state) 80ms;
+}
+.present-mv.current::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--accent);
 }
 
 @media (max-width: 600px) {
@@ -1497,7 +1548,8 @@ input.t-now {
   .app--present { --present-bar-reserve: 0px; }
 
   .app--present .controls {
-    position: static;
+    position: relative;
+    inset: auto;
     transform: none;
     width: 100%;
     margin: 12px 0 16px;
@@ -1509,8 +1561,8 @@ input.t-now {
       'present present present';
     row-gap: 12px;
     padding: 12px 14px;
-    box-shadow: none;
   }
+  .app--present .controls::before { box-shadow: none; }
   .app--present .time-readout { justify-self: end; }
   .app--present .transport-prefs,
   .app--present .present-controls { justify-self: center; }
@@ -1537,12 +1589,13 @@ input.t-now {
   .app--present { --present-bar-reserve: 0px; }
 
   .app--present .controls {
-    position: static;
+    position: relative;
+    inset: auto;
     transform: none;
     width: 100%;
     margin: 12px 0 16px;
-    box-shadow: none;
   }
+  .app--present .controls::before { box-shadow: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

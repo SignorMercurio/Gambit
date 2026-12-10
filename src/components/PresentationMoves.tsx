@@ -4,6 +4,7 @@ import {
   splitSanAnnotation,
   type TimelineEvent,
 } from '../lib/timeline';
+import { useSlidingMark } from './useSlidingMark';
 
 type PresMove = { i: number; text: string };
 type PresRow = { num: number; white: PresMove | null; black: PresMove | null };
@@ -78,6 +79,7 @@ export const PresentationMoves = memo(function PresentationMoves({
   const cursor = cursorByEvent[reachedEventIndex] ?? -1;
 
   useEffect(() => scrollEviIntoView(listRef.current!, cursor), [cursor]);
+  useSlidingMark(listRef, '.present-mv.current', 200);
 
   const moveClass = (m: PresMove | null) => {
     if (!m || m.i > reachedEventIndex) return 'present-mv';

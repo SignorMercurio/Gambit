@@ -33,6 +33,7 @@ import {
 } from './lib/palette';
 import { fmtTime, lastAtLine, lastEventIndexAt, parseScript } from './lib/timeline';
 import { useLatest } from './components/useLatest';
+import { usePill } from './components/useSlidingMark';
 import { buildWorld, setupFromFen, worldFrameAt } from './lib/world';
 import {
   landBetween,
@@ -43,6 +44,7 @@ import {
   type TransportKey,
 } from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
+import { reflow, type Parts } from './lib/motion';
 import { THEME_KEY, THEMES, parseTheme, themeAttribute, type Theme } from './lib/theme';
 
 const EXPORT_LABELS: Record<BoardExportState['status'], string> = {
@@ -112,6 +114,28 @@ const MAX_TEXT_IMPORT_BYTES = 1_000_000;
 
 const TYPING_SELECTOR = 'input:not([type="range"]), textarea, [contenteditable="true"]';
 const SPACE_EXEMPT = `${TYPING_SELECTOR}, input, select`;
+
+const STAGE_MOTION = { plates: { dock: '::before' }, slideIn: { panel: 16, moves: 16 } };
+const stageParts = (): Parts => {
+  const q = (selector: string) => document.querySelector(selector);
+  return {
+    header: q('.header'),
+    board: q('.board-wrap'),
+    strip: q('.subtitle-strip'),
+    dock: q('.controls'),
+    play: q('.play-btn'),
+    rewind: q('.ctrl-btn'),
+    time: q('.time-readout'),
+    labels: q('.timeline-labels'),
+    timeline: q('.timeline'),
+    prefs: q('.transport-prefs'),
+    exits: q('.present-controls'),
+    panel: q('.side-col'),
+    moves: q('.present-moves'),
+  };
+};
+const reflowStage = (apply: () => void, duration: number) =>
+  reflow(stageParts, () => flushSync(apply), duration, STAGE_MOTION);
 
 const lostWork = (lost: string, next: string) => lost.trim() !== '' && lost !== next;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
@@ -208,7 +232,7 @@ export default function App() {
   const historyRef = useLatest(history);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeIdRef = useRef(0);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState<false | 'keys' | 'pointer'>(false);
   const paletteOpenRef = useLatest(paletteOpen);
   const [dropping, setDropping] = useState(false);
   const [jump, setJump] = useState<LineJump | null>(null);
@@ -577,16 +601,22 @@ export default function App() {
     [clock, events, seekEvent, subtitleCues],
   );
 
-  const togglePresent = useCallback((next?: boolean, animate = false) => {
-    const apply = () => setPresent((p) => next ?? !p);
-    const morph =
-      animate &&
-      !RENDER_MODE &&
-      'startViewTransition' in document &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (morph) document.startViewTransition(() => flushSync(apply));
-    else apply();
-  }, []);
+  const themeRef = useRef<HTMLDivElement>(null);
+  const cmdRef = useRef<HTMLButtonElement>(null);
+  const presentBtnRef = useRef<HTMLButtonElement>(null);
+  usePill(themeRef);
+  const presentRef = useLatest(present);
+  const togglePresent = useCallback(
+    (next?: boolean, pointer = false) => {
+      if (next === presentRef.current) return;
+      const entering = next ?? !presentRef.current;
+      reflowStage(() => setPresent(entering), pointer ? 300 : 200);
+      if (document.activeElement !== document.body) return;
+      const target = entering ? document.querySelector<HTMLElement>('.play-btn') : presentBtnRef.current;
+      target?.focus({ preventScroll: true });
+    },
+    [presentRef],
+  );
 
   const pauseToggle = useCallback(() => {
     if (clock.get() >= duration) {
@@ -668,7 +698,7 @@ export default function App() {
     function onKeyDown(e: KeyboardEvent) {
       if (paletteOpenRef.current) return;
       if (e.key === 'Escape') {
-        setPresent(false);
+        togglePresent(false);
         return;
       }
       if (e.defaultPrevented) return;
@@ -687,7 +717,7 @@ export default function App() {
       if (!combo) return;
       if (combo === KEYS.palette) {
         e.preventDefault();
-        setPaletteOpen(true);
+        setPaletteOpen('keys');
         return;
       }
       if (within(e, TYPING_SELECTOR) || (e.repeat && !combo.includes('Mod'))) return;
@@ -707,10 +737,10 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleTransportKey, paletteOpenRef]);
+  }, [handleTransportKey, paletteOpenRef, togglePresent]);
 
   const togglePresentPgn = useCallback(
-    () => setPresentPgn((v) => (v === '1' ? '0' : '1')),
+    () => reflowStage(() => setPresentPgn((v) => (v === '1' ? '0' : '1')), 240),
     [setPresentPgn],
   );
   const toggleMoveSound = useCallback(
@@ -820,14 +850,15 @@ export default function App() {
           <button
             type="button"
             className="cmd-btn"
-            onClick={() => setPaletteOpen(true)}
+            ref={cmdRef}
+            onClick={(e) => setPaletteOpen(e.detail > 0 ? 'pointer' : 'keys')}
             aria-label="Open command palette"
             aria-haspopup="dialog"
           >
             <span className="cmd-label">Commands</span>
             <kbd>{formatKeys(KEYS.palette)}</kbd>
           </button>
-          <div className="theme-toggle" role="group" aria-label="Theme">
+          <div className="theme-toggle" ref={themeRef} role="group" aria-label="Theme">
             {THEMES.map((t) => (
               <button
                 type="button"
@@ -856,6 +887,7 @@ export default function App() {
           <button
             type="button"
             className="present-btn"
+            ref={presentBtnRef}
             onClick={(e) => togglePresent(true, e.detail > 0)}
             aria-label="Enter present mode"
             title={`Present${keyHint('present')}`}
@@ -1006,6 +1038,8 @@ export default function App() {
         <CommandPalette
           commands={commands}
           intent={intentCommand}
+          quick={paletteOpen === 'keys'}
+          trigger={cmdRef}
           onClose={() => setPaletteOpen(false)}
         />
       )}

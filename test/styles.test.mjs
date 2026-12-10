@@ -222,7 +222,7 @@ test('present mode centers the artifact above its floating bar', async () => {
     'the floating transport keeps a reserved footprint',
   );
   const unfloated = mediaRegions.filter((r) =>
-    /\.app--present \.controls \{[^}]*position:\s*static/.test(r.css),
+    /\.app--present \.controls \{[^}]*position:\s*relative/.test(r.css),
   );
   assert.ok(unfloated.length >= 2, 'the bar goes in flow on narrow and on short viewports');
   for (const region of unfloated) {
@@ -230,6 +230,11 @@ test('present mode centers the artifact above its floating bar', async () => {
       region.css,
       /\.app--present\s*\{[^}]*--present-bar-reserve:\s*0/,
       `${region.query} un-floats the bar without dropping its reserve`,
+    );
+    assert.match(
+      region.css,
+      /\.app--present \.controls \{[^}]*inset:\s*auto/,
+      `${region.query} keeps the plate anchored with position: relative, so it must shed the floating bar's left: 50%`,
     );
   }
   assert.doesNotMatch(present, /--artifact-fit-width/);
@@ -531,6 +536,7 @@ test('labels are typed in the case they are read in', async () => {
 
 test('nothing loops: an animation answers one real event and ends', async () => {
   assert.doesNotMatch(bareStyles, /\binfinite\b/, 'a looping animation is a pulse with no state behind it');
+  assert.doesNotMatch(bareStyles, /view-transition/, 'a view transition cannot be reversed mid-flight');
 });
 
 test('error prose reads in the interface face; only its line tag is code', async () => {

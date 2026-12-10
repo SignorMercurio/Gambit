@@ -1,9 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { BoardOrientation } from '../lib/boardOrientation';
+import { FADE_MS, GROW, fadeIn, motionLevel } from '../lib/motion';
 import { KEYS, keyHint, shortcutOf } from '../lib/palette';
 import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
 import type { NarrationTrack } from './useNarration';
+import { usePill, useSlidingMark } from './useSlidingMark';
 
 export type PanelTab = 'script' | 'setup';
 
@@ -22,6 +24,8 @@ const scriptTextId = 'script-text';
 const subtitleTextId = 'subtitle-text';
 
 const ERRORS_COLLAPSED_ROWS = 3;
+const TAB_MS = 200;
+const TAB_SHIFT = 12;
 
 export type LineJump = { field: 'script' | 'subtitle'; line: number };
 
@@ -143,6 +147,35 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
     revealLine(el, jump.line);
   }, [jump, onJump, p.tab]);
 
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const shownTab = useRef(p.tab);
+  const tabFlight = useRef<{ anim: Animation; from: number } | null>(null);
+  useSlidingMark(tabsRef, '[aria-selected="true"]', TAB_MS, true);
+  useLayoutEffect(() => {
+    if (shownTab.current === p.tab) return;
+    shownTab.current = p.tab;
+    const editor = editorRef.current;
+    const level = motionLevel();
+    if (!editor || level === 'none') return;
+    const last = tabFlight.current;
+    const done = last?.anim.effect?.getComputedTiming().progress ?? 1;
+    const gone = last ? last.from + (1 - last.from) * done : 1;
+    const from = 1 - gone;
+    const shift = (p.tab === 'setup' ? TAB_SHIFT : -TAB_SHIFT) * gone;
+    const frames: PropertyIndexedKeyframes =
+      level === 'full'
+        ? { opacity: [from, 1], translate: [`${shift}px 0px`, '0px 0px'] }
+        : { opacity: [from, 1] };
+    for (const child of editor.children) {
+      if (child.matches('.errors')) continue;
+      const anim = child.animate(frames, { duration: level === 'full' ? TAB_MS : FADE_MS, easing: GROW });
+      tabFlight.current = { anim, from };
+    }
+    if (toolsRef.current) fadeIn(toolsRef.current, FADE_MS, from);
+  }, [p.tab]);
+
   const errorRows = collectErrorRows(p);
 
   const onTabKeyDown = (e: KeyboardEvent) => {
@@ -161,6 +194,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
       <div className="panel-title-row">
         <div
           className="mode-tabs"
+          ref={tabsRef}
           role="tablist"
           aria-orientation="horizontal"
           aria-label="Side panel mode"
@@ -192,7 +226,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
           </button>
         </div>
         {p.tab === 'script' && (
-          <div className="panel-tools">
+          <div className="panel-tools" ref={toolsRef}>
             {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
             <button
               type="button"
@@ -243,6 +277,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
       </div>
       <div
         className="editor"
+        ref={editorRef}
         role="tabpanel"
         id={panelId}
         aria-labelledby={p.tab === 'script' ? scriptTabId : setupTabId}
@@ -357,6 +392,7 @@ const CodeEditor = memo(function CodeEditor({
       field.scrollTop = bottom + last.offsetHeight - field.clientHeight;
     }
   }, [activeFrom, activeTo]);
+  useSlidingMark(backdropRef, activeFrom === activeTo ? '.code-line[data-active]' : null, 150);
 
   return (
     <div className="code-editor">
@@ -475,6 +511,8 @@ function SubtitleEditor(p: SidePanelProps) {
 function SetupPage(p: SidePanelProps) {
   const { narration } = p;
   const narrationName = p.narrationPending ?? narration?.name;
+  const viewRef = useRef<HTMLDivElement>(null);
+  usePill(viewRef);
   return (
     <>
       <h2 className="sr-only">Setup</h2>
@@ -493,7 +531,7 @@ function SetupPage(p: SidePanelProps) {
       </div>
       <div className="orientation-field">
         <span className="orientation-label">Board orientation</span>
-        <div className="view-toggle" role="group" aria-label="Board orientation">
+        <div className="view-toggle" ref={viewRef} role="group" aria-label="Board orientation">
           <button
             type="button"
             className="view-btn"

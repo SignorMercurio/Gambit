@@ -153,7 +153,7 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
   };
   for (const selector of ['.present-mv.current']) {
     const rule = cssRule(selector);
-    const fills = cssColors(rule, 'background');
+    const fills = cssColors(cssRule(`${selector}::after`), 'background');
     const inks = cssColors(rule, 'color');
     for (const [i, scheme] of ['light', 'dark'].entries()) {
       assert.ok(contrast(fills[i], inks[i]) >= 4.5,

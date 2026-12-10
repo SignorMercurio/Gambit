@@ -87,3 +87,24 @@ test('FEN is surfaced only in Setup and the errors band', async () => {
     visit(source, undefined);
   }
 });
+
+test('every scripted animation is gated by the motion level', async () => {
+  let animating = 0;
+  for (const [path, source] of sources) {
+    const calls = new Set();
+    const visit = (node) => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        if (ts.isPropertyAccessExpression(callee)) calls.add(`.${callee.name.text}`);
+        if (ts.isIdentifier(callee)) calls.add(callee.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    assert.ok(!calls.has('.startViewTransition'), `${path}: a view transition cannot be reversed mid-flight`);
+    if (!calls.has('.animate')) continue;
+    animating++;
+    assert.ok(calls.has('motionLevel'), `${path} animates, so it must ask whether motion is allowed`);
+  }
+  assert.ok(animating >= 3, 'the walk finds the files that animate');
+});
