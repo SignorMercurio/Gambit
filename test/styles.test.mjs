@@ -474,10 +474,15 @@ test("the mind's-eye void is not a CSS fill swap", async () => {
   );
 });
 
-const declarations = [...bareStyles.matchAll(/([\w-]+)\s*:\s*([^;{}]+)[;}]/g)].map(([, prop, value]) => ({
-  prop,
-  value,
-}));
+const declarations = (bareStyles.match(/[^{}]+\{[^{}]*\}/g) ?? []).flatMap((rule) => {
+  const open = rule.indexOf('{');
+  const selector = rule.slice(0, open).trim();
+  return [...rule.slice(open).matchAll(/([\w-]+)\s*:\s*([^;{}]+)/g)].map(([, prop, value]) => ({
+    selector,
+    prop,
+    value,
+  }));
+});
 
 test('every stylesheet hex is a palette color', async () => {
   const known = new Set(palette.values());
@@ -575,6 +580,25 @@ test('text sizes stay on the type ramp', async () => {
       assert.ok(ramp.has(size), `${size}px text in ${selector} is off the ramp`);
     }
   }
+});
+
+test('spacing sits on the 4px grid, and the recorded strip keeps its own measure', async () => {
+  const SPACING =
+    /^(?:margin|padding)(?:-[\w-]+)?$|^(?:row-|column-)?gap$|^--[\w-]+-(?:pad|inset|gap|gutter|bleed|reserve)$/;
+  const recorded = (selector) => selector.split(',').every((s) => /\.subtitle-strip(?![\w-])/.test(s));
+  let seen = 0;
+  for (const { selector, prop, value } of declarations) {
+    if (!SPACING.test(prop) || recorded(selector)) continue;
+    for (const [, n] of value.matchAll(/(-?[\d.]+)px/g)) {
+      seen++;
+      const size = Math.abs(Number(n));
+      assert.ok(
+        size <= 2 || size % 4 === 0,
+        `${prop}: ${value.trim()} in ${selector} is off the 4px grid; below 4px only a hairline or the 2px half step`,
+      );
+    }
+  }
+  assert.ok(seen >= 100, 'the walk finds the sheet\'s spacing declarations');
 });
 
 test('a render hides the transport and turns wall-clock transitions off', async () => {

@@ -63,7 +63,7 @@
 
   --artifact-width: 720px;
   --artifact-fit-width: var(--artifact-width);
-  --frame-pad: 10px;
+  --frame-pad: 8px;
   --side-panel-width: clamp(440px, 30vw, 520px);
   --present-pgn-width: clamp(220px, 22vw, 320px);
   --topbar-height: 44px;
@@ -85,7 +85,7 @@
   --present-bar-inset: 28px;
   --present-bar-height: 140px;
   --present-bar-reserve: calc(
-    var(--present-bar-inset) + var(--present-bar-height) + 22px
+    var(--present-bar-inset) + var(--present-bar-height) + 24px
   );
 
   --duration-chrome: 120ms;
@@ -177,7 +177,7 @@ button {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.title-block { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.title-block { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .logo { flex: 0 0 auto; display: grid; place-items: center; }
 .logo img {
   width: 24px;
@@ -195,7 +195,8 @@ button {
   line-height: 1.1;
 }
 .app-sub {
-  padding-left: 11px;
+  margin-left: 4px;
+  padding-left: 12px;
   border-left: 1px solid var(--line-strong);
   color: var(--text-muted);
   font-size: 12.5px;
@@ -203,6 +204,7 @@ button {
   white-space: nowrap;
 }
 .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.theme-toggle { margin-inline: 8px; }
 kbd {
   color: var(--text-faint);
   font-family: var(--font-mono);
@@ -213,7 +215,7 @@ kbd {
 .cmd-btn {
   position: relative;
   display: inline-flex; align-items: center; gap: 8px;
-  height: 30px; padding: 0 5px 0 10px;
+  height: 28px; padding: 0 4px 0 8px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: 12.5px; font-weight: 600;
@@ -221,7 +223,7 @@ kbd {
 }
 .cmd-btn:hover { background: var(--hover); color: var(--text); }
 .cmd-btn kbd {
-  padding: 3px 6px;
+  padding: 2px 4px;
   border-radius: var(--radius-xs);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -242,8 +244,8 @@ kbd {
 .view-btn,
 .theme-btn {
   position: relative;
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 26px; padding: 0 9px;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 8px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: 11.5px; font-weight: 600;
@@ -273,7 +275,7 @@ kbd {
 .theme-btn::before {
   content: '';
   position: absolute;
-  inset: -9px -1px;
+  inset: -10px -1px;
 }
 
 .present-btn,
@@ -284,7 +286,7 @@ kbd {
   transition: background var(--duration-state), color var(--duration-state);
 }
 .present-btn {
-  height: 30px; padding: 0 12px;
+  height: 28px; padding: 0 12px;
   border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-ink);
@@ -303,7 +305,7 @@ kbd {
 .mute-btn::before {
   content: '';
   position: absolute;
-  inset: -7px -3px;
+  inset: -8px -4px;
 }
 .present-btn:disabled,
 .present-toggle:disabled {
@@ -441,10 +443,10 @@ kbd {
     'play rewind time . prefs'
     'labels timeline timeline timeline timeline';
   column-gap: 8px;
-  row-gap: 9px;
+  row-gap: 8px;
   align-items: center;
   min-width: 0;
-  padding: 9px 16px 8px;
+  padding: 12px 16px 8px;
   position: relative;
   isolation: isolate;
   border-top: 1px solid transparent;
@@ -497,7 +499,7 @@ kbd {
   display: inline-flex; align-items: baseline; gap: 4px;
   min-width: 124px;
   height: 24px;
-  margin-left: 6px;
+  margin-left: 8px;
   font-family: var(--font-mono);
   font-size: 13px; font-weight: 600;
   line-height: 24px;
@@ -506,7 +508,7 @@ kbd {
 }
 .t-now {
   position: relative;
-  margin: 0 -3px; padding: 0 3px;
+  margin: 0 -4px; padding: 0 4px;
   border-radius: var(--radius-xs);
   transition: background var(--duration-chrome);
 }
@@ -515,7 +517,7 @@ button.t-now:focus-visible { background: var(--hover); }
 .t-now::before {
   content: '';
   position: absolute;
-  inset: -5px -3px;
+  inset: -4px;
 }
 input.t-now {
   box-sizing: content-box;
@@ -625,7 +627,7 @@ input.t-now {
   position: absolute;
   top: 4px; bottom: 4px;
   min-width: 2px;
-  padding: 0 6px;
+  padding: 0 4px;
   overflow: hidden;
   border-radius: var(--radius-hairline);
   background: var(--clip);
@@ -741,7 +743,7 @@ input.t-now {
 }
 .mute-btn {
   position: relative;
-  height: 30px; padding: 0 11px;
+  height: 28px; padding: 0 12px;
   border-radius: var(--radius-md);
   background: var(--raised);
   color: var(--text-muted);
@@ -751,13 +753,14 @@ input.t-now {
 .mute-btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 
 .zoom-control {
-  display: flex; align-items: center; gap: 2px;
+  display: flex; align-items: center; gap: 4px;
   flex: 0 0 auto;
+  margin-left: 8px;
 }
 .zoom-btn {
   position: relative;
   display: grid; place-items: center;
-  width: 26px; height: 26px;
+  width: 24px; height: 24px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   transition: color var(--duration-state), background var(--duration-state);
@@ -767,13 +770,13 @@ input.t-now {
 .zoom-btn::before {
   content: '';
   position: absolute;
-  inset: -9px 0;
+  inset: -10px 0;
 }
 .zoom-slider {
   --zoom-thumb: 12px;
   --zoom-fill: calc(var(--zoom-thumb) / 2 + (100% - var(--zoom-thumb)) * var(--zoom-at, 0));
   width: 72px;
-  height: 26px;
+  height: 24px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -826,17 +829,16 @@ input.t-now {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  padding: 0 8px 0 6px;
+  padding: 0 8px 0 4px;
   border-bottom: 1px solid var(--line);
 }
 .mode-tabs {
   align-self: stretch;
   display: flex;
-  gap: 2px;
 }
 .tab-btn {
   position: relative;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--text-muted);
   font-size: 13px; font-weight: 650;
   transition: color var(--duration-state);
@@ -891,6 +893,7 @@ input.t-now {
   inset: -6px -2px;
 }
 .undo-btn { width: 28px; padding: 0; }
+.undo-btn + .undo-btn { margin-right: 8px; }
 .file-input { display: none; }
 
 .editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -898,7 +901,7 @@ input.t-now {
 .syntax-hint {
   position: relative;
   flex: 0 0 auto;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
 }
 .syntax-chips {
@@ -908,14 +911,14 @@ input.t-now {
   gap: 4px;
 }
 .syntax-time {
-  margin-right: 2px;
+  margin-right: 4px;
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
 .syntax-token {
   height: 24px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: var(--radius-xs);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -949,7 +952,7 @@ input.t-now {
   left: 16px;
   right: 16px;
   z-index: 10;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   background: var(--raised);
   box-shadow: var(--shadow-popover);
@@ -978,7 +981,7 @@ input.t-now {
 .code-backdrop,
 .code-textarea {
   margin: 0;
-  padding: 10px var(--code-inset) 14px calc(var(--code-gutter) + var(--code-inset));
+  padding: 12px var(--code-inset) 16px calc(var(--code-gutter) + var(--code-inset));
   font-family: var(--font-mono);
   font-size: 12.5px;
   font-weight: 400;
@@ -1006,7 +1009,7 @@ input.t-now {
   top: 0;
   right: calc(100% + var(--code-inset));
   width: var(--code-gutter);
-  padding-right: 10px;
+  padding-right: 12px;
   color: var(--text-faint);
   font-size: 11px;
   font-weight: 400;
@@ -1073,7 +1076,7 @@ input.t-now {
 .fen-field input {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--raised);
@@ -1081,7 +1084,7 @@ input.t-now {
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.2;
-  padding: 0 10px;
+  padding: 0 12px;
   transition: border-color var(--duration-state), background var(--duration-state), box-shadow var(--duration-state);
 }
 .fen-field input:hover { background: color-mix(in srgb, var(--raised) 92%, var(--text)); }
@@ -1098,7 +1101,7 @@ input.t-now {
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px;
   border-bottom: 1px solid var(--line);
 }
 .subtitle-editor { border-top: 1px solid var(--line); }
@@ -1150,8 +1153,8 @@ input.t-now {
   overflow-y: auto;
 }
 .errors-toggle {
-  margin: 2px 16px 0;
-  padding: 3px 0;
+  margin: 4px 16px 0;
+  padding: 4px 0;
   color: var(--error-line);
   font-size: 11.5px;
   font-weight: 600;
@@ -1159,7 +1162,7 @@ input.t-now {
   text-underline-offset: 2px;
 }
 .err-row {
-  display: flex; align-items: baseline; gap: 10px;
+  display: flex; align-items: baseline; gap: 8px;
   padding: 4px 16px;
   font-size: 12.5px; line-height: 1.4; color: var(--error-text);
 }
@@ -1219,7 +1222,7 @@ input.t-now {
 .palette-input {
   flex: 0 0 auto;
   height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
   border-bottom: 1px solid var(--line);
   outline: 0;
@@ -1236,7 +1239,7 @@ input.t-now {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 6px;
+  padding: 8px;
   overflow-y: auto;
   list-style: none;
   isolation: isolate;
@@ -1273,6 +1276,7 @@ input.t-now {
   z-index: var(--z-notice);
   display: flex; align-items: center; gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
+  min-height: 36px;
   padding: 4px 4px 4px 12px;
   border-radius: var(--radius-md);
   background: var(--raised);
@@ -1284,7 +1288,7 @@ input.t-now {
 }
 .notice-text {
   min-width: 0;
-  padding: 6px 0;
+  padding: 4px 0;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -1292,7 +1296,7 @@ input.t-now {
   position: relative;
   flex: 0 0 auto;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   color: var(--accent);
   font-weight: 650;
@@ -1319,7 +1323,7 @@ input.t-now {
   pointer-events: none;
 }
 .drop-veil span {
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-radius: var(--radius-md);
   background: var(--panel);
   box-shadow: var(--shadow-popover);
@@ -1337,7 +1341,7 @@ input.t-now {
       'dock'
       'insp';
   }
-  .stage { padding: 6px 0; }
+  .stage { padding: 8px 0; }
   .side-col {
     border-left: 0;
     border-top: 1px solid var(--line);
@@ -1442,8 +1446,7 @@ input.t-now {
   grid-template-areas:
     'play rewind time . prefs present'
     'timeline timeline timeline timeline timeline timeline';
-  column-gap: 10px;
-  padding: 10px 12px 12px;
+  padding: 12px;
   border: 1px solid transparent;
   transition: opacity var(--duration-state);
 }
@@ -1455,7 +1458,8 @@ input.t-now {
 }
 .app--present .play-btn { width: 44px; }
 .app--present .present-controls {
-  padding-left: 10px;
+  margin-left: 4px;
+  padding-left: 12px;
   border-left: 1px solid var(--line);
 }
 .app--present .timeline-labels,
@@ -1472,9 +1476,9 @@ input.t-now {
 .app--idle .controls { opacity: 0; pointer-events: none; }
 .app--idle .controls:focus-within { opacity: 1; pointer-events: auto; }
 
-.present-controls { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.present-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .present-toggle {
-  height: 30px; padding: 0 11px;
+  height: 28px; padding: 0 12px;
   border-radius: var(--radius-md);
   background: var(--raised);
   color: var(--text-muted);
@@ -1489,12 +1493,12 @@ input.t-now {
 .present-moves-scroll {
   width: 100%;
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: 16px;
   isolation: isolate;
 }
 .present-row {
   display: grid;
-  grid-template-columns: 34px 1fr 1fr;
+  grid-template-columns: 32px 1fr 1fr;
   align-items: baseline;
   min-height: 32px;
 }
@@ -1508,7 +1512,7 @@ input.t-now {
   font-size: 15px; font-weight: 600;
   color: var(--text-faint);
   border-radius: var(--radius-xs);
-  padding: 3px 8px;
+  padding: 4px 8px;
   justify-self: start;
   position: relative;
   transition: color var(--duration-state);
@@ -1532,18 +1536,17 @@ input.t-now {
     --subtitle-track-height: 70px;
     --subtitle-cue-size: 26px;
     --board-radius: 8px;
-    --frame-pad: 8px;
-    --tl-label-col: 58px;
+    --tl-label-col: 56px;
   }
 
   .subtitle-strip.no-track { display: none; }
 
-  .header { padding: 0 10px; gap: 8px; }
+  .header { padding: 0 12px; gap: 8px; }
   .app-sub,
   .cmd-label,
   .theme-label { display: none; }
-  .cmd-btn { padding-left: 5px; }
-  .theme-btn { padding: 0 7px; }
+  .cmd-btn { padding-left: 4px; }
+  .theme-toggle { margin-inline: 0; }
   .export-board-btn { width: 44px; padding-inline: 0; }
   .export-board-label-wide { display: none; }
   .export-board-label-compact { display: inline; }
@@ -1585,13 +1588,13 @@ input.t-now {
       'prefs prefs prefs'
       'present present present';
     row-gap: 12px;
-    padding: 12px 14px;
   }
   .app--present .controls::before { box-shadow: none; }
   .app--present .time-readout { justify-self: end; }
   .app--present .transport-prefs,
   .app--present .present-controls { justify-self: center; }
   .app--present .present-controls {
+    margin-left: 0;
     padding-left: 0;
     border-left: 0;
   }
