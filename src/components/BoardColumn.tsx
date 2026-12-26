@@ -7,7 +7,7 @@ import { usePill } from './useSlidingMark';
 import type { BoardOrientation } from '../lib/boardOrientation';
 import type { GameState } from '../lib/chess';
 import { useClockTime, type Clock } from '../lib/clock';
-import { moveSoundKey, useMoveSound } from '../lib/moveSound';
+import { moveSoundKeyAt, useMoveSound } from '../lib/moveSound';
 import {
   TIMELINE_ZOOMS,
   type TimelineZoom,
@@ -226,7 +226,7 @@ export function BoardColumn(p: BoardColumnProps) {
   const worldFrame = worldFrameAtTime(p.worldBuild, events, time);
   const world = worldFrame.snapshot;
 
-  useMoveSound(moveSoundKey(world.lastMove), moveSoundOn);
+  useMoveSound(moveSoundKeyAt(p.worldBuild, events, time), moveSoundOn);
 
   const activeSubtitle = getActiveSubtitle(subtitleCues, time);
   const activeSubtitleText = activeSubtitle ? formatSubtitleText(activeSubtitle.text) : '';

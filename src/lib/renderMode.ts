@@ -1,8 +1,8 @@
 import { flushSync } from 'react-dom';
 import type { Clock } from './clock';
-import { moveSoundKey, shouldPlayMoveSound } from './moveSound';
+import { moveSoundKeyAt, shouldPlayMoveSound } from './moveSound';
 import type { TimelineEvent } from './timeline';
-import { worldFrameAtTime, type WorldBuild } from './world';
+import type { WorldBuild } from './world';
 
 export const RENDER_MODE =
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('render');
@@ -23,7 +23,7 @@ declare global {
 export function installRenderHandle(clock: Clock, source: () => RenderSource): () => void {
   const moveKeyAt = (time: number) => {
     const { events, worldBuild } = source();
-    return moveSoundKey(worldFrameAtTime(worldBuild, events, time).snapshot.lastMove);
+    return moveSoundKeyAt(worldBuild, events, time);
   };
   let previous = moveKeyAt(clock.get());
   window.gambitRender = {

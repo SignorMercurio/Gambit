@@ -24,7 +24,13 @@ import {
   finishBoardGesture,
   type BoardGesture,
 } from '../lib/boardGesture';
-import { easeOutQuart, timedProgress } from '../lib/animation';
+import {
+  easeOutBack,
+  easeOutQuart,
+  moveDuration,
+  springSettle,
+  timedProgress,
+} from '../lib/animation';
 import {
   mindPieceStrength,
   mindRevealStrength,
@@ -53,10 +59,15 @@ import {
 const SQ = 100;
 export const BOARD_SIZE = SQ * 8;
 const HIGHLIGHT_FADE_IN = 0.16;
+const HIGHLIGHT_POP = 0.3;
+const TINT_FADE_IN = 0.16;
+const LIFT_SCALE = 0.08;
+const IMPACT = 0.3;
+const CAPTURE_SHRINK = 0.28;
 const OVERLAY_FADE_OUT = 0.32;
 const ARROW_DRAW_DURATION = 0.34;
-const BADGE_DELAY = 0.08;
-const BADGE_IN_DURATION = 0.18;
+const BADGE_LANDING = 0.42;
+const BADGE_IN_DURATION = 0.34;
 const RESTORE_FADE_IN = 0.3;
 
 type BoardProps = {
@@ -140,25 +151,24 @@ function overlayOpacity(age: number, lifetime: number, pinned?: boolean): number
   return 1;
 }
 
-function pieceVisual(p: PiecePos, time: number) {
+function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
   let f = p.f;
   let r = p.r;
   let opacity = 1;
   let scale = 1;
+  let lift = 0;
   let isMoving = false;
   let isCapturedFading = false;
 
   if (p.moveT != null && p.moveFromF != null && p.moveFromR != null) {
     const age = time - p.moveT;
-    const duration = Math.min(
-      0.44,
-      Math.max(0.22, 0.2 + Math.hypot(p.f - p.moveFromF, p.r - p.moveFromR) * 0.045),
-    );
+    const duration = moveDuration(p.f - p.moveFromF, p.r - p.moveFromR);
     if (age >= 0 && age < duration) {
-      const eased = timedProgress(age, duration);
-      f = p.moveFromF + (p.f - p.moveFromF) * eased;
-      r = p.moveFromR + (p.r - p.moveFromR) * eased;
-      scale = 1 + Math.sin(eased * Math.PI) * 0.026;
+      const settled = springSettle(age / duration);
+      f = p.moveFromF + (p.f - p.moveFromF) * settled;
+      r = p.moveFromR + (p.r - p.moveFromR) * settled;
+      lift = Math.sin(settled * Math.PI);
+      scale = 1 + lift * LIFT_SCALE;
       isMoving = true;
     }
   }
@@ -173,30 +183,30 @@ function pieceVisual(p: PiecePos, time: number) {
   }
 
   if (p.captured) {
-    const age = time - p.capturedAt;
-    if (age >= 0 && age < BOARD_OVERLAY_LIFETIME.captureFlash) {
-      const eased = timedProgress(age, BOARD_OVERLAY_LIFETIME.captureFlash);
+    const age = time - p.capturedAt - impactDelay;
+    const span = BOARD_OVERLAY_LIFETIME.captureFlash - impactDelay;
+    if (age < 0) {
+      isCapturedFading = true;
+    } else if (age < span) {
+      const eased = timedProgress(age, span);
       opacity = 1 - eased;
-      scale *= 1 - eased * 0.18;
+      scale *= 1 - eased * CAPTURE_SHRINK;
       isCapturedFading = true;
     } else {
       opacity = 0;
-      scale = 0.82;
     }
   }
 
-  return { f, r, opacity, scale, isMoving, isCapturedFading };
+  return { f, r, opacity, scale, lift, isMoving, isCapturedFading };
 }
 
-function captureFlashVisual(age: number) {
-  const fadeIn = timedProgress(age, BOARD_OVERLAY_LIFETIME.captureFlash * 0.32);
-  const fadeOut = 1 - timedProgress(
-    age - BOARD_OVERLAY_LIFETIME.captureFlash * 0.32,
-    BOARD_OVERLAY_LIFETIME.captureFlash * 0.68,
-  );
+function captureFlashVisual(age: number, span: number) {
+  if (age < 0) return { opacity: 0, scale: 0.45 };
+  const fadeIn = timedProgress(age, span * 0.28);
+  const fadeOut = 1 - timedProgress(age - span * 0.28, span * 0.72);
   return {
     opacity: Math.min(fadeIn, fadeOut),
-    scale: 0.45 + timedProgress(age, BOARD_OVERLAY_LIFETIME.captureFlash) * 1.85,
+    scale: 0.45 + timedProgress(age, span) * 1.7,
   };
 }
 
@@ -360,7 +370,7 @@ function coordLabels(orientation: BoardOrientation) {
     ...Array.from({ length: 8 }, (_, x) => {
       const f = orientation === 'white' ? x : 7 - x;
       return {
-        x: x * SQ + SQ - 8,
+        x: x * SQ + SQ - 7,
         y: 8 * SQ - 8,
         isLight: isLightSquare(f, bottomRank),
         text: String.fromCharCode(97 + f),
@@ -370,8 +380,8 @@ function coordLabels(orientation: BoardOrientation) {
     ...Array.from({ length: 8 }, (_, y) => {
       const r = orientation === 'white' ? 7 - y : y;
       return {
-        x: 4,
-        y: y * SQ + 16,
+        x: 6,
+        y: y * SQ + 19,
         isLight: isLightSquare(leftFile, r),
         text: String(r + 1),
         anchor: 'start' as const,
@@ -387,6 +397,12 @@ const BOARD_DEFS = (
       <stop offset="55%" stopColor={tokens.boardCheckMid} />
       <stop offset="92%" stopColor={tokens.boardCheckEdge} />
     </radialGradient>
+    <linearGradient id="board-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stopColor={tokens.boardSheenLight} stopOpacity="0.14" />
+      <stop offset="42%" stopColor={tokens.boardSheenLight} stopOpacity="0" />
+      <stop offset="58%" stopColor={tokens.boardSheenShade} stopOpacity="0" />
+      <stop offset="100%" stopColor={tokens.boardSheenShade} stopOpacity="0.05" />
+    </linearGradient>
     <filter id="arrow-shadow" x="-10%" y="-10%" width="120%" height="120%">
       <feDropShadow dx="0" dy="1.5" stdDeviation="2" floodColor="#0f1525" floodOpacity="0.32" />
     </filter>
@@ -421,12 +437,12 @@ const coordTexts = (ink: string | null, orientation: BoardOrientation) => (
         key={`coord-${i}`}
         x={c.x}
         y={c.y}
-        fontFamily="ui-sans-serif, system-ui"
-        fontSize="14"
-        fontWeight="700"
+        fontFamily={fontUi}
+        fontSize="15"
+        fontWeight="650"
         textAnchor={c.anchor}
         fill={ink ?? coordInk(c.isLight)}
-        opacity="0.95"
+        opacity="0.9"
       >
         {c.text}
       </text>
@@ -690,8 +706,16 @@ export function Board({
     if (gesture && e.pointerId === gesture.pointerId) setGesture(null);
   };
 
-  const lastMoveOpacity = lastMove ? timedProgress(time - lastMove.t, 0.12) : 0;
-  const checkOpacity = check ? timedProgress(time - check.t, 0.12) : 0;
+  const lastMoveSpan = lastMove
+    ? moveDuration(lastMove.toF - lastMove.fromF, lastMove.toR - lastMove.fromR)
+    : 0;
+  const lastMoveAge = lastMove ? time - lastMove.t : 0;
+  const lastMoveOpacity = [
+    timedProgress(lastMoveAge, TINT_FADE_IN),
+    lastMoveAge <= 0 ? 0 : springSettle(lastMoveAge / lastMoveSpan),
+  ];
+  const impactDelayAt = (t: number) => (lastMove && lastMove.t === t ? lastMoveSpan * IMPACT : 0);
+  const checkOpacity = check ? timedProgress(time - check.t, 0.2) : 0;
   const checkView = check ? squareViewPosition(check.sq, orientation) : null;
 
   const litHighlights: { h: BoardHighlight; age: number; opacity: number }[] = [];
@@ -720,7 +744,10 @@ export function Board({
       ? {
           id: captureFlash.id,
           view: boardViewPosition(captureFlash.f, captureFlash.r, orientation),
-          ...captureFlashVisual(time - captureFlash.t),
+          ...captureFlashVisual(
+            time - captureFlash.t - impactDelayAt(captureFlash.t),
+            BOARD_OVERLAY_LIFETIME.captureFlash - impactDelayAt(captureFlash.t),
+          ),
         }
       : null;
 
@@ -763,13 +790,22 @@ export function Board({
 
           {sink >= 1 ? VOID_G : sink > 0 && <g opacity={sink}>{VOID_RECTS}</g>}
 
+          {sink < 1 && (
+            <rect
+              width={BOARD_SIZE}
+              height={BOARD_SIZE}
+              fill="url(#board-sheen)"
+              opacity={1 - sink}
+            />
+          )}
+
           {lastMove &&
             lastMoveSquares(lastMove).map(({ f, r, fill, alpha }, i) => (
               <LastMoveRect
                 key={`lm-${i}`}
                 view={boardViewPosition(f, r, orientation)}
                 fill={fill}
-                opacity={lastMoveOpacity * alpha}
+                opacity={lastMoveOpacity[i] * alpha}
               />
             ))}
 
@@ -779,7 +815,7 @@ export function Board({
                 key={`hl-${h.sq}-${h.t}-${i}`}
                 view={squareViewPosition(h.sq, orientation)}
                 opacity={opacity}
-                scale={0.94 + timedProgress(age, HIGHLIGHT_FADE_IN) * 0.06}
+                scale={0.86 + easeOutBack(age / HIGHLIGHT_POP) * 0.14}
               />
             );
           })}
@@ -795,30 +831,22 @@ export function Board({
               ? mindPieceStrength(mindFrame, idxToSq(p.f, p.r), time)
               : revealStrength;
             if (strength <= 0) return null;
-            const visual = pieceVisual(p, time);
-            if (visual.opacity <= 0) return null;
+            const visual = pieceVisual(p, time, p.captured ? impactDelayAt(p.capturedAt) : 0);
+            const opacity = visual.opacity * strength;
+            if (opacity <= 0) return null;
             const view = boardViewPosition(visual.f, visual.r, orientation);
-            const tx = view.x * 100;
-            const ty = view.y * 100;
             return (
-              <div
+              <Piece
                 key={id}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                  width: '12.5%',
-                  height: '12.5%',
-                  transform: `translate3d(${tx}%, ${ty}%, 0) scale(${visual.scale})`,
-                  opacity: visual.opacity * strength,
-                  zIndex: visual.isMoving ? 5 : visual.isCapturedFading ? 4 : 1,
-                  willChange: visual.isMoving || visual.isCapturedFading ? 'transform, opacity' : 'auto',
-                  padding: '0.75%',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <Piece type={p.type} side={p.side} active={visual.isMoving} />
-              </div>
+                type={p.type}
+                side={p.side}
+                x={view.x * 100}
+                y={view.y * 100}
+                scale={visual.scale}
+                opacity={opacity}
+                lift={visual.lift}
+                z={visual.isMoving ? 5 : visual.isCapturedFading ? 4 : 1}
+              />
             );
           })}
         </div>
@@ -894,9 +922,10 @@ export function Board({
                 boardViewPosition(lastMove.toF, lastMove.toR, orientation),
               );
               const glyph = BADGE_GLYPHS[annotation];
-              const badgeProgress = timedProgress(time - lastMove.t - BADGE_DELAY, BADGE_IN_DURATION);
-              if (badgeProgress <= 0) return null;
-              const badgeScale = 0.9 + badgeProgress * 0.1;
+              const badgeAge = (time - lastMove.t - lastMoveSpan * BADGE_LANDING) / BADGE_IN_DURATION;
+              if (badgeAge <= 0) return null;
+              const badgeProgress = timedProgress(badgeAge, 0.5);
+              const badgeScale = 0.6 + easeOutBack(badgeAge) * 0.4;
               return (
                 <g
                   filter="url(#annotation-badge-shadow)"

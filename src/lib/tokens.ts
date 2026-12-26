@@ -80,6 +80,9 @@ export const tokens = {
   boardCheckMid: 'rgba(207, 93, 93, 0.55)',
   boardCheckEdge: 'rgba(207, 93, 93, 0)',
 
+  boardSheenLight: '#e8ecf5',
+  boardSheenShade: '#0f1525',
+
   captureFlash:
     'radial-gradient(circle, rgba(255,180,90,0.7), rgba(255,180,90,0))',
 } as const;

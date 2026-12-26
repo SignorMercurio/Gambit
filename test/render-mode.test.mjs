@@ -15,13 +15,13 @@ test('seek reports a landing by the live click rule', (t) => {
   const { seek, duration } = globalThis.gambitRender;
 
   assert.equal(duration(), 5);
-  const landings = [0, 1, 1.5, 2.2, 3.5, 4.5, 5].map((time) => seek(time));
+  const landings = [0, 1, 1.5, 2.1, 2.6, 3.5, 4.5, 5, 5.5].map((time) => seek(time));
   assert.deepEqual(
     landings,
-    [false, true, false, true, false, false, true],
-    'the opening frame, a frame inside a move, an annotation and a reset are silent',
+    [false, false, true, false, true, false, false, false, true],
+    'the opening frame, a piece still in the air, an annotation and a reset are silent',
   );
-  assert.equal(clock.get(), 5, 'the grabber only chooses the time');
+  assert.equal(clock.get(), 5.5, 'the grabber only chooses the time');
 
   uninstall();
   assert.equal(globalThis.gambitRender, undefined);

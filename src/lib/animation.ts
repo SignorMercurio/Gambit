@@ -10,3 +10,24 @@ export function easeOutQuart(n: number): number {
 export function timedProgress(age: number, duration: number): number {
   return easeOutQuart(age / duration);
 }
+
+const SETTLE_STIFFNESS = 8;
+const settleRaw = (p: number) => 1 - (1 + SETTLE_STIFFNESS * p) * Math.exp(-SETTLE_STIFFNESS * p);
+const SETTLE_REST = settleRaw(1);
+
+export function springSettle(n: number): number {
+  return settleRaw(clamp01(n)) / SETTLE_REST;
+}
+
+const BACK_OVERSHOOT = 1.4;
+
+export function easeOutBack(n: number): number {
+  const p = clamp01(n) - 1;
+  return 1 + (BACK_OVERSHOOT + 1) * p * p * p + BACK_OVERSHOOT * p * p;
+}
+
+export function moveDuration(df: number, dr: number): number {
+  return Math.min(0.56, Math.max(0.36, 0.34 + Math.hypot(df, dr) * 0.028));
+}
+
+export const MOVE_LANDING = 0.5;

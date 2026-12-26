@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { load, worldWithEvents } from './support.mjs';
 
 const { worldFrameAtTime } = await load('/src/lib/world.ts');
-const { moveSoundEnabled, moveSoundKey, shouldPlayMoveSound } = await load('/src/lib/moveSound.ts');
+const { landingTime, moveSoundEnabled, moveSoundKeyAt, shouldPlayMoveSound } = await load('/src/lib/moveSound.ts');
 
 const soundScript = '[1] e4\n[2] e5\n[3] hl e4\n[4] rs\n[5] Nf3';
 const sound = worldWithEvents(soundScript);
-const soundKeyAt = ({ events, world }, t) =>
-  moveSoundKey(worldFrameAtTime(world, events, t).snapshot.lastMove);
+const soundKeyAt = ({ events, world }, t) => moveSoundKeyAt(world, events, t);
+const lastMoveAt = ({ events, world }, t) => worldFrameAtTime(world, events, t).snapshot.lastMove;
 
 test('the key names the move on the board, not the event behind it', async () => {
   assert.equal(soundKeyAt(sound, 0), null, 'a board before its first move names no move');
@@ -37,6 +37,28 @@ test('the key names the move on the board, not the event behind it', async () =>
     null,
     'a reset leaves no move to name, so the rewound board stays silent',
   );
+});
+
+test('the click waits for the piece to land', async () => {
+  const lands = landingTime(lastMoveAt(sound, 2.5));
+  assert.ok(lands > 2 && lands < 2.5, 'a piece lands part-way through its glide, well inside a replay step');
+  assert.equal(
+    soundKeyAt(sound, 2.05),
+    soundKeyAt(sound, 1.5),
+    'a piece still in the air has not clicked: the last landing is still the one named',
+  );
+  assert.equal(
+    shouldPlayMoveSound(soundKeyAt(sound, lands - 0.01), soundKeyAt(sound, lands), true),
+    true,
+    'the frame it settles on is the frame that clicks',
+  );
+  assert.equal(soundKeyAt(sound, 5.05), null, 'the first move after a reset is silent until it lands');
+
+  const hurried = worldWithEvents('[1] e4\n[1.1] e5\n[1.2] Nf3');
+  const heard = new Set();
+  for (let t = 0.9; t < 2; t += 1 / 60) heard.add(soundKeyAt(hurried, t));
+  heard.delete(null);
+  assert.equal(heard.size, 3, 'a move overtaken in the air clicks as the next one leaves; none is swallowed');
 });
 
 test('a scrub across many moves clicks once', async () => {
