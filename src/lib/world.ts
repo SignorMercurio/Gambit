@@ -13,15 +13,15 @@ export type PiecePos = {
   moveFromR?: number;
   moveT?: number;
   restoredAt?: number;
-} & ({ captured: true; capturedAt: number } | { captured?: false; capturedAt?: undefined });
+} & (
+  | { captured: true; capturedAt: number; capturedBy: MoveSquares }
+  | { captured?: false; capturedAt?: undefined; capturedBy?: undefined }
+);
 
 export type Positions = Record<string, PiecePos>;
 type BoardSetup = { positions: Positions; chessState: Chess.GameState };
-export type LastMove = {
-  fromF: number;
-  fromR: number;
-  toF: number;
-  toR: number;
+export type MoveSquares = { fromF: number; fromR: number; toF: number; toR: number };
+export type LastMove = MoveSquares & {
   t: number;
   annotation?: MoveAnnotation;
 };
@@ -36,7 +36,7 @@ const lastMoveAt = (move: Chess.Move, t: number, annotation?: MoveAnnotation): L
 
 export type BoardHighlight = { sq: string; t: number; pinned?: boolean };
 export type BoardArrow = { from: string; to: string; t: number; pinned?: boolean };
-export type CaptureFlash = { f: number; r: number; t: number; id: string };
+export type CaptureFlash = { f: number; r: number; t: number; id: string; by: MoveSquares };
 export type BoardCheck = { sq: string; t: number };
 
 export const BOARD_OVERLAY_LIFETIME = {
@@ -52,6 +52,7 @@ type WorldSnapshot = {
   positions: Positions;
   chessState: Chess.GameState;
   lastMove: LastMove | null;
+  previousMove: LastMove | null;
   highlights: BoardHighlight[];
   arrows: BoardArrow[];
   lastCapture: CaptureFlash | null;
@@ -84,6 +85,7 @@ type ReplaySequence = {
   step: number;
   moveCount: number;
   line: number;
+  before: LastMove | null;
 };
 
 type WorldFrame = {
@@ -99,8 +101,10 @@ function beforeReplayTime(a: number, b: number): boolean {
   return b - a > 2 * Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b));
 }
 
-function replaySnapshot(state: ReplayState, sequence: ReplaySequence): WorldSnapshot {
+function replaySnapshot(frames: ReplayFrame[], index: number, sequence: ReplaySequence): WorldSnapshot {
   const at = (ordinal: number) => replayTime(sequence, ordinal);
+  const retimed = (move: LastMove | null) => move && { ...move, t: at(move.t) };
+  const { state } = frames[index];
   const positions: Positions = {};
   for (const [id, piece] of Object.entries(state.positions)) {
     const timed: PiecePos = {
@@ -113,7 +117,8 @@ function replaySnapshot(state: ReplayState, sequence: ReplaySequence): WorldSnap
   return {
     positions,
     chessState: state.chessState,
-    lastMove: state.lastMove && { ...state.lastMove, t: at(state.lastMove.t) },
+    lastMove: retimed(state.lastMove),
+    previousMove: index > 0 ? retimed(frames[index - 1].state.lastMove) : sequence.before,
     lastCapture: state.lastCapture && {
       ...state.lastCapture,
       t: at(state.lastCapture.t),
@@ -132,7 +137,7 @@ const REPLAY_FRAME_CACHE = new WeakMap<WorldBuild, {
   sequence: ReplaySequence;
   index: number;
   frame: WorldFrame;
-}[]>();
+}>();
 
 export function worldFrameAtTime(
   build: WorldBuild,
@@ -162,15 +167,13 @@ export function worldFrameAt(
     else hi = mid;
   }
   const index = Math.max(0, lo - 1);
-  const recent = REPLAY_FRAME_CACHE.get(build) ?? [];
-  const cached = recent.find((entry) => entry.sequence === sequence && entry.index === index);
-  if (cached) return cached.frame;
-  const template = build.replayFrames[index];
+  const cached = REPLAY_FRAME_CACHE.get(build);
+  if (cached?.sequence === sequence && cached.index === index) return cached.frame;
   const frame: WorldFrame = {
-    snapshot: replaySnapshot(template.state, sequence),
-    replaySourceEventIndex: template.sourceEventIndex,
+    snapshot: replaySnapshot(build.replayFrames, index, sequence),
+    replaySourceEventIndex: build.replayFrames[index].sourceEventIndex,
   };
-  REPLAY_FRAME_CACHE.set(build, [{ sequence, index, frame }, ...recent.slice(0, 1)]);
+  REPLAY_FRAME_CACHE.set(build, { sequence, index, frame });
   return frame;
 }
 
@@ -274,12 +277,13 @@ function movePosition(
   if (move.capture) {
     const capturedF = toF;
     const capturedR = move.enPassant ? fromR : toR;
-    captureFlash = { f: capturedF, r: capturedR, t };
+    const by = { fromF, fromR, toF, toR };
+    captureFlash = { f: capturedF, r: capturedR, t, by };
     touched.push(Chess.idxToSq(capturedF, capturedR));
     for (const [id, piece] of Object.entries(next)) {
       if (id === moverId) continue;
       if (!piece.captured && piece.f === capturedF && piece.r === capturedR) {
-        next[id] = { ...piece, captured: true, capturedAt: t };
+        next[id] = { ...piece, captured: true, capturedAt: t, capturedBy: by };
         break;
       }
     }
@@ -345,6 +349,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     positions: initialSetup.positions,
     chessState: initialSetup.chessState,
     lastMove: null,
+    previousMove: null,
     highlights: [],
     arrows: [],
     lastCapture: null,
@@ -400,6 +405,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     w.positions = setup.positions;
     w.chessState = setup.chessState;
     w.lastMove = null;
+    w.previousMove = null;
     w.highlights = [];
     w.arrows = [];
     w.lastCapture = null;
@@ -449,9 +455,9 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
 
     replayState = replayFrames[moveCount - 1].state;
     const sequence: ReplaySequence = {
-      start: event.t, end, step, moveCount, line: event.line,
+      start: event.t, end, step, moveCount, line: event.line, before: w.lastMove,
     };
-    w = replaySnapshot(replayState, sequence);
+    w = replaySnapshot(replayFrames, moveCount - 1, sequence);
     replaySequences.set(eventIndex, sequence);
     visualEndTime = Math.max(visualEndTime, end);
   };
@@ -564,6 +570,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           w.chessState = played.next;
           if (w.check) touch(event.t, w.check.sq);
           w.check = checkAt(w.chessState, event.t);
+          w.previousMove = w.lastMove;
           w.lastMove = lastMoveAt(move, event.t, event.annotation);
           if (moved.captureFlash) {
             w.lastCapture = { ...moved.captureFlash, id: String(event.line) };

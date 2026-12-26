@@ -34,12 +34,9 @@ export function landingTime(move: LastMove): number {
   return move.t + moveSpan(move) * MOVE_LANDING;
 }
 
-const JUST_BEFORE = 1e-6;
-
 export function moveSoundKeyAt(world: WorldBuild, events: TimelineEvent[], time: number): MoveSoundKey {
-  const move = worldFrameAtTime(world, events, time).snapshot.lastMove;
-  if (!move || time >= landingTime(move)) return moveSoundKey(move);
-  return moveSoundKey(worldFrameAtTime(world, events, move.t - JUST_BEFORE).snapshot.lastMove);
+  const { lastMove, previousMove } = worldFrameAtTime(world, events, time).snapshot;
+  return moveSoundKey(!lastMove || time >= landingTime(lastMove) ? lastMove : previousMove);
 }
 
 export function shouldPlayMoveSound(

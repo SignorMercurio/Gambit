@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bareStyles, cssRule, axis, contrast } from './css.mjs';
-import { load } from './support.mjs';
+import { load, worldWithEvents } from './support.mjs';
 
 const {
   beginAnnotationGesture,
@@ -18,7 +18,9 @@ const {
   LastMoveRect,
   badgeCenter,
   lastMoveSquares,
+  pieceVisual,
 } = await load('/src/components/Board.tsx');
+const { worldFrameAtTime } = await load('/src/lib/world.ts');
 const {
   annotationColors,
   annotationInk,
@@ -203,4 +205,26 @@ test('move-quality marks: chrome contrast, a rimless disc, and the corner clamp'
     [BOARD_SIZE - BADGE_R - BADGE_EDGE_MARGIN, BADGE_R + BADGE_EDGE_MARGIN],
     'a corner badge sits as close to its corner as the viewBox allows',
   );
+});
+
+test('a captured piece fades on its own clock, whatever moves next', async () => {
+  const fadeAt = ({ events, world }, t) => {
+    const taken = Object.values(worldFrameAtTime(world, events, t).snapshot.positions)
+      .filter((piece) => piece.captured)
+      .sort((a, b) => a.capturedAt - b.capturedAt)[0];
+    return pieceVisual(taken, t).opacity;
+  };
+  const alone = worldWithEvents('[1] e4\n[2] d5\n[3] exd5');
+  const hurried = worldWithEvents('[1] e4\n[2] d5\n[3] exd5\n[3.2] Qxd5');
+  assert.equal(fadeAt(alone, 3.05), 1, 'the piece stands until the capturer reaches it');
+  for (const t of [3.05, 3.19, 3.21, 3.3, 3.45]) {
+    assert.equal(fadeAt(hurried, t), fadeAt(alone, t), `a recapture at 3.2 does not move the fade at ${t}`);
+  }
+  assert.ok(
+    Math.abs(fadeAt(hurried, 3.199) - fadeAt(hurried, 3.201)) < 0.03,
+    'the fade does not jump as the next move starts',
+  );
+
+  const replayed = worldWithEvents('[1] e4\n[2] d5\n[3] exd5\n[10] rp');
+  assert.ok(Math.abs(fadeAt(replayed, 11.3) - fadeAt(alone, 3.3)) < 1e-9, 'a replayed capture fades the same way');
 });

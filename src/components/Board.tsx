@@ -55,6 +55,7 @@ import {
   type BoardHighlight,
   type CaptureFlash,
   type LastMove,
+  type MoveSquares,
   type PiecePos,
   type Positions,
 } from '../lib/world';
@@ -152,7 +153,12 @@ function overlayOpacity(age: number, lifetime: number, pinned?: boolean): number
   return 1;
 }
 
-function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
+function captureFade(t: number, by: MoveSquares, time: number) {
+  const delay = moveSpan(by) * MOVE_IMPACT;
+  return { age: time - t - delay, span: BOARD_OVERLAY_LIFETIME.captureFlash - delay };
+}
+
+export function pieceVisual(p: PiecePos, time: number) {
   let f = p.f;
   let r = p.r;
   let opacity = 1;
@@ -183,9 +189,8 @@ function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
   }
 
   if (p.captured) {
-    const age = time - p.capturedAt - impactDelay;
-    const span = BOARD_OVERLAY_LIFETIME.captureFlash - impactDelay;
-    const eased = timedProgress(age, span);
+    const fade = captureFade(p.capturedAt, p.capturedBy, time);
+    const eased = timedProgress(fade.age, fade.span);
     opacity = 1 - eased;
     scale *= 1 - eased * CAPTURE_SHRINK;
   }
@@ -193,7 +198,7 @@ function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
   return { f, r, opacity, scale, lift, isMoving };
 }
 
-function captureFlashVisual(age: number, span: number) {
+function captureFlashVisual({ age, span }: ReturnType<typeof captureFade>) {
   const fadeIn = timedProgress(age, span * 0.28);
   const fadeOut = 1 - timedProgress(age - span * 0.28, span * 0.72);
   return {
@@ -704,7 +709,6 @@ export function Board({
     timedProgress(lastMoveAge, TINT_FADE_IN),
     lastMove ? springSettle(lastMoveAge / lastMoveSpan) : 0,
   ];
-  const impactDelayAt = (t: number) => (lastMove && lastMove.t === t ? lastMoveSpan * MOVE_IMPACT : 0);
   const checkOpacity = check ? timedProgress(time - check.t, 0.2) : 0;
   const checkView = check ? squareViewPosition(check.sq, orientation) : null;
 
@@ -734,10 +738,7 @@ export function Board({
       ? {
           id: captureFlash.id,
           view: boardViewPosition(captureFlash.f, captureFlash.r, orientation),
-          ...captureFlashVisual(
-            time - captureFlash.t - impactDelayAt(captureFlash.t),
-            BOARD_OVERLAY_LIFETIME.captureFlash - impactDelayAt(captureFlash.t),
-          ),
+          ...captureFlashVisual(captureFade(captureFlash.t, captureFlash.by, time)),
         }
       : null;
 
@@ -821,7 +822,7 @@ export function Board({
               ? mindPieceStrength(mindFrame, idxToSq(p.f, p.r), time)
               : revealStrength;
             if (strength <= 0) return null;
-            const visual = pieceVisual(p, time, p.captured ? impactDelayAt(p.capturedAt) : 0);
+            const visual = pieceVisual(p, time);
             const opacity = visual.opacity * strength;
             if (opacity <= 0) return null;
             const view = boardViewPosition(visual.f, visual.r, orientation);
