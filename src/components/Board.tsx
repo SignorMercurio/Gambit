@@ -25,9 +25,12 @@ import {
   type BoardGesture,
 } from '../lib/boardGesture';
 import {
+  MOVE_BADGE,
+  MOVE_IMPACT,
   easeOutBack,
   easeOutQuart,
   moveDuration,
+  moveSpan,
   springSettle,
   timedProgress,
 } from '../lib/animation';
@@ -62,11 +65,9 @@ const HIGHLIGHT_FADE_IN = 0.16;
 const HIGHLIGHT_POP = 0.3;
 const TINT_FADE_IN = 0.16;
 const LIFT_SCALE = 0.08;
-const IMPACT = 0.3;
 const CAPTURE_SHRINK = 0.28;
 const OVERLAY_FADE_OUT = 0.32;
 const ARROW_DRAW_DURATION = 0.34;
-const BADGE_LANDING = 0.42;
 const BADGE_IN_DURATION = 0.34;
 const RESTORE_FADE_IN = 0.3;
 
@@ -697,15 +698,13 @@ export function Board({
     if (gesture && e.pointerId === gesture.pointerId) setGesture(null);
   };
 
-  const lastMoveSpan = lastMove
-    ? moveDuration(lastMove.toF - lastMove.fromF, lastMove.toR - lastMove.fromR)
-    : 0;
+  const lastMoveSpan = lastMove ? moveSpan(lastMove) : 0;
   const lastMoveAge = lastMove ? time - lastMove.t : 0;
   const lastMoveOpacity = [
     timedProgress(lastMoveAge, TINT_FADE_IN),
     lastMove ? springSettle(lastMoveAge / lastMoveSpan) : 0,
   ];
-  const impactDelayAt = (t: number) => (lastMove && lastMove.t === t ? lastMoveSpan * IMPACT : 0);
+  const impactDelayAt = (t: number) => (lastMove && lastMove.t === t ? lastMoveSpan * MOVE_IMPACT : 0);
   const checkOpacity = check ? timedProgress(time - check.t, 0.2) : 0;
   const checkView = check ? squareViewPosition(check.sq, orientation) : null;
 
@@ -913,7 +912,7 @@ export function Board({
                 boardViewPosition(lastMove.toF, lastMove.toR, orientation),
               );
               const glyph = BADGE_GLYPHS[annotation];
-              const badgeAge = (time - lastMove.t - lastMoveSpan * BADGE_LANDING) / BADGE_IN_DURATION;
+              const badgeAge = (time - lastMove.t - lastMoveSpan * MOVE_BADGE) / BADGE_IN_DURATION;
               if (badgeAge <= 0) return null;
               const badgeProgress = timedProgress(badgeAge, 0.5);
               const badgeScale = 0.6 + easeOutBack(badgeAge) * 0.4;

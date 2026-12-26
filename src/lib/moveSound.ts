@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MOVE_LANDING, moveDuration } from './animation';
+import { MOVE_LANDING, moveSpan } from './animation';
 import type { TimelineEvent } from './timeline';
 import { worldFrameAtTime, type LastMove, type WorldBuild } from './world';
 
@@ -31,7 +31,7 @@ export function moveSoundKey(lastMove: LastMove | null): MoveSoundKey {
 }
 
 export function landingTime(move: LastMove): number {
-  return move.t + moveDuration(move.toF - move.fromF, move.toR - move.fromR) * MOVE_LANDING;
+  return move.t + moveSpan(move) * MOVE_LANDING;
 }
 
 const JUST_BEFORE = 1e-6;

@@ -30,4 +30,12 @@ export function moveDuration(df: number, dr: number): number {
   return Math.min(0.56, Math.max(0.36, 0.34 + Math.hypot(df, dr) * 0.028));
 }
 
+type MoveSquares = { fromF: number; fromR: number; toF: number; toR: number };
+
+export function moveSpan(move: MoveSquares): number {
+  return moveDuration(move.toF - move.fromF, move.toR - move.fromR);
+}
+
+export const MOVE_IMPACT = 0.3;
+export const MOVE_BADGE = 0.42;
 export const MOVE_LANDING = 0.5;
