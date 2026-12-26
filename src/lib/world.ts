@@ -132,7 +132,7 @@ const REPLAY_FRAME_CACHE = new WeakMap<WorldBuild, {
   sequence: ReplaySequence;
   index: number;
   frame: WorldFrame;
-}>();
+}[]>();
 
 export function worldFrameAtTime(
   build: WorldBuild,
@@ -162,14 +162,15 @@ export function worldFrameAt(
     else hi = mid;
   }
   const index = Math.max(0, lo - 1);
-  const cached = REPLAY_FRAME_CACHE.get(build);
-  if (cached?.sequence === sequence && cached.index === index) return cached.frame;
+  const recent = REPLAY_FRAME_CACHE.get(build) ?? [];
+  const cached = recent.find((entry) => entry.sequence === sequence && entry.index === index);
+  if (cached) return cached.frame;
   const template = build.replayFrames[index];
   const frame: WorldFrame = {
     snapshot: replaySnapshot(template.state, sequence),
     replaySourceEventIndex: template.sourceEventIndex,
   };
-  REPLAY_FRAME_CACHE.set(build, { sequence, index, frame });
+  REPLAY_FRAME_CACHE.set(build, [{ sequence, index, frame }, ...recent.slice(0, 1)]);
   return frame;
 }
 

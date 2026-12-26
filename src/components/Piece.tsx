@@ -25,7 +25,6 @@ const LIFT_RISE = 4;
 
 export const Piece = memo(function Piece({ type, side, x, y, scale, opacity, lift, z }: PieceProps) {
   const code = type + (side === 'w' ? 'l' : 'd');
-  const live = lift > 0 || z > 1;
   return (
     <div
       style={
@@ -34,7 +33,7 @@ export const Piece = memo(function Piece({ type, side, x, y, scale, opacity, lif
           transform: `translate3d(${x.toFixed(3)}%, ${(y - lift * LIFT_RISE).toFixed(3)}%, 0) scale(${scale.toFixed(4)})`,
           opacity,
           zIndex: z,
-          willChange: live ? 'transform, opacity' : 'auto',
+          willChange: z > 1 ? 'transform, opacity' : 'auto',
           '--lift': lift > 0 ? lift.toFixed(3) : undefined,
         } as CSSProperties
       }

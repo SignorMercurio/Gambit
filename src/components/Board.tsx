@@ -158,7 +158,6 @@ function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
   let scale = 1;
   let lift = 0;
   let isMoving = false;
-  let isCapturedFading = false;
 
   if (p.moveT != null && p.moveFromF != null && p.moveFromR != null) {
     const age = time - p.moveT;
@@ -185,23 +184,15 @@ function pieceVisual(p: PiecePos, time: number, impactDelay: number) {
   if (p.captured) {
     const age = time - p.capturedAt - impactDelay;
     const span = BOARD_OVERLAY_LIFETIME.captureFlash - impactDelay;
-    if (age < 0) {
-      isCapturedFading = true;
-    } else if (age < span) {
-      const eased = timedProgress(age, span);
-      opacity = 1 - eased;
-      scale *= 1 - eased * CAPTURE_SHRINK;
-      isCapturedFading = true;
-    } else {
-      opacity = 0;
-    }
+    const eased = timedProgress(age, span);
+    opacity = 1 - eased;
+    scale *= 1 - eased * CAPTURE_SHRINK;
   }
 
-  return { f, r, opacity, scale, lift, isMoving, isCapturedFading };
+  return { f, r, opacity, scale, lift, isMoving };
 }
 
 function captureFlashVisual(age: number, span: number) {
-  if (age < 0) return { opacity: 0, scale: 0.45 };
   const fadeIn = timedProgress(age, span * 0.28);
   const fadeOut = 1 - timedProgress(age - span * 0.28, span * 0.72);
   return {
@@ -712,7 +703,7 @@ export function Board({
   const lastMoveAge = lastMove ? time - lastMove.t : 0;
   const lastMoveOpacity = [
     timedProgress(lastMoveAge, TINT_FADE_IN),
-    lastMoveAge <= 0 ? 0 : springSettle(lastMoveAge / lastMoveSpan),
+    lastMove ? springSettle(lastMoveAge / lastMoveSpan) : 0,
   ];
   const impactDelayAt = (t: number) => (lastMove && lastMove.t === t ? lastMoveSpan * IMPACT : 0);
   const checkOpacity = check ? timedProgress(time - check.t, 0.2) : 0;
@@ -845,7 +836,7 @@ export function Board({
                 scale={visual.scale}
                 opacity={opacity}
                 lift={visual.lift}
-                z={visual.isMoving ? 5 : visual.isCapturedFading ? 4 : 1}
+                z={visual.isMoving ? 5 : p.captured ? 4 : 1}
               />
             );
           })}
