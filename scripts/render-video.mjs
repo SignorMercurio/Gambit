@@ -19,6 +19,7 @@ const { values: opt } = parseArgs({
   options: {
     script: { type: 'string' },
     fen: { type: 'string' },
+    orientation: { type: 'string' },
     srt: { type: 'string' },
     audio: { type: 'string' },
     out: { type: 'string' },
@@ -85,7 +86,8 @@ try {
     'gambit:draft:script': await readFile(opt.script, 'utf8'),
     'gambit:draft:subtitles': opt.srt ? await readFile(opt.srt, 'utf8') : '',
     'gambit:draft:start-fen': opt.fen ?? '',
-    'gambit:draft:board-orientation': 'white',
+    // Puzzles are shown from the side to move unless --orientation says otherwise.
+    'gambit:draft:board-orientation': opt.orientation ?? (opt.fen?.split(' ')[1] === 'b' ? 'black' : 'white'),
     'gambit:draft:present-pgn': '0',
     'gambit:draft:move-sound': '0',
   };
