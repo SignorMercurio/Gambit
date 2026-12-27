@@ -52,6 +52,18 @@
   --errors-border: rgba(207, 93, 93, 0.3);
   --shadow-float: 0 14px 36px -14px rgba(0, 0, 0, 0.45), 0 2px 8px -4px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 0 0 1px var(--line-strong), var(--shadow-float);
+  /* The stage backdrop; chess-video-variants' render_backdrop.swift draws its
+     video counterpart. A render turns both off to keep the stage keyable. */
+  --stage-ghosts: repeating-conic-gradient(
+      transparent 0 25%,
+      color-mix(in srgb, var(--accent) 4%, transparent) 0 50%
+    )
+    0 0 / 12.5% 12.5%;
+  --stage-vignette: radial-gradient(
+    ellipse at center,
+    transparent 35%,
+    light-dark(rgba(15, 21, 37, 0.06), rgba(15, 21, 37, 0.7))
+  );
 
   --radius-hairline: 2px;
   --radius-xs: 5px;
@@ -331,7 +343,8 @@ kbd {
   display: grid;
   place-items: center;
   min-width: 0;
-  background: var(--well);
+  overflow: clip;
+  background: var(--stage-vignette), var(--well);
 }
 .stage-frame {
   --crop: linear-gradient(var(--line-strong), var(--line-strong));
@@ -352,6 +365,23 @@ kbd {
 }
 .board-wrap,
 .subtitle-strip { width: 100%; }
+
+/* Ghost squares continue the board's grid into the stage and fade out. The
+   pseudo-element spans four squares past each edge, an even count, so its
+   2x2 tiles stay in phase with the board's light squares. */
+.board-wrap {
+  position: relative;
+  isolation: isolate;
+}
+.board-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--stage-ghosts);
+  mask-image: radial-gradient(closest-side, black 50%, transparent);
+}
 
 .subtitle-strip {
   min-height: var(--subtitle-track-height);
@@ -1423,7 +1453,8 @@ input.t-now {
   justify-content: safe center;
   padding: 16px;
   padding-bottom: var(--present-bar-reserve);
-  background: var(--well);
+  overflow: clip;
+  background: var(--stage-vignette), var(--well);
 }
 .app--present .main {
   grid-template-columns: minmax(0, var(--artifact-fit-width));
@@ -1442,6 +1473,7 @@ input.t-now {
 }
 .app--present .stage {
   padding: 0;
+  overflow: visible;
   background: transparent;
 }
 .app--present .stage-frame {
@@ -1486,6 +1518,8 @@ input.t-now {
 .app--present .timeline-pins::after { border-radius: 0 0 var(--radius-xs) var(--radius-xs); }
 .app--idle { cursor: none; }
 .app--render {
+  --stage-ghosts: none;
+  --stage-vignette: none;
   --artifact-fit-width: var(--artifact-width);
   --subtitle-track-height: 76px;
   --subtitle-cue-size: 29px;

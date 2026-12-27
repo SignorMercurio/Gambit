@@ -118,12 +118,16 @@ try {
   const full = Math.max(appDuration, opt.audio ? mediaDuration(opt.audio) : 0);
   const seconds = opt.until ? Math.min(full, Number(opt.until)) : full;
   const frames = Math.ceil(seconds * fps);
-  const clip = await first.evaluate(`(() => {
+  const { board, ...clip } = await first.evaluate(`(() => {
     const board = document.querySelector('.board').getBoundingClientRect();
     const strip = document.querySelector('.subtitle-strip').getBoundingClientRect();
     const even = (v) => Math.round(v * ${scale} / 2) * 2 / ${scale};
     const x = even(board.left - 6), y = even(board.top);
-    return { x, y, width: even(board.right + 6) - x, height: even(strip.bottom + 10) - y, scale: 1 };
+    const px = (v) => Math.round(v * ${scale});
+    return {
+      x, y, width: even(board.right + 6) - x, height: even(strip.bottom + 10) - y, scale: 1,
+      board: [board.left - x, board.top - y, board.width, board.height].map(px).join(','),
+    };
   })()`);
   const scan = await first.evaluate(`(() => {
     const stage = document.querySelector('.stage');
@@ -216,7 +220,9 @@ try {
         '-map', '0:v', '-map', '[aout]', '-c:a', 'aac', '-b:a', '256k',
       ]
     : ['-map', '0:v'];
-  await run('ffmpeg', ['-v', 'error', ...inputs, ...audioArgs, '-c:v', 'copy', '-t', String(frames / fps), opt.out]);
+  await run('ffmpeg', ['-v', 'error', ...inputs, ...audioArgs, '-c:v', 'copy', '-t', String(frames / fps),
+    // chess-video-variants keeps this rect opaque and keys the flat stage around it.
+    '-movflags', 'use_metadata_tags', '-metadata', `gambit_board=${board}`, opt.out]);
   const took = (Date.now() - started) / 1000;
   console.log(JSON.stringify({ out: resolve(opt.out), frames, seconds: frames / fps, clicks: clickTimes.length, renderSeconds: Math.round(took) }));
 } finally {

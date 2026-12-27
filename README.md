@@ -75,6 +75,10 @@ node scripts/render-video.mjs --script output.gambit --fen '<FEN>' \
 
 The output is a 30fps H.264 MOV of present mode at 1440×900 @2x, cropped to the
 board and its subtitle strip, with the narration and the piece clicks mixed in. `--until 20` renders a 20-second preview.
+The render keeps the stage flat (the editor's vignette and ghost squares are
+off) and tags the board's rect in the MOV as `gambit_board=x,y,w,h`,
+so a compositor can keep the board opaque and key the flat stage around it onto
+its own backdrop.
 
 ## Subtitles
 
