@@ -361,6 +361,41 @@ try {
     await waitFor(page, `!document.querySelector('.notice')`, 'the storage notice to clear', 3000);
     assert.ok(await probe(`return localStorage.getItem('${DRAFT_KEYS.script}').endsWith('# kept');`), 'the next save landed');
   });
+  await (async () => {
+    const script = ['[00:01] e4', '[00:02] e5', '[00:03] Nf3!!', '[00:03.5] Nc6', '[00:06] Bb5'].join('\n');
+    await page.send('Page.enable');
+    await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `localStorage.clear(); localStorage.setItem('${DRAFT_KEYS.script}', ${JSON.stringify(script)});`,
+    });
+    await page.send('Page.navigate', { url: `${url}?render` });
+    await waitFor(page, `!!window.gambitRender && document.fonts.status === 'loaded'`, 'the render view');
+    const halo = (time) =>
+      page.evaluate(`(() => {
+        window.gambitRender.seek(${time});
+        const board = document.querySelector('.board');
+        const rings = board.querySelector('#halo-rings');
+        return {
+          stops: rings ? rings.children.length : 0,
+          lens: getComputedStyle(board.firstElementChild).filter,
+          markup: board.outerHTML,
+        };
+      })()`);
+    const rest = await halo(2.9);
+    for (const time of [2.9, 3.15, 4.25, 6.5]) {
+      const frame = await halo(time);
+      assert.equal(frame.stops, 0, `no halo at ${time}s`);
+      assert.equal(frame.lens, 'none', `nothing bends the board at ${time}s`);
+    }
+    assert.equal((await halo(2.9)).markup, rest.markup, 'a frame seen again is the same frame');
+    for (const time of [3.25, 3.4, 3.7, 4.1]) {
+      const frame = await halo(time);
+      assert.ok(frame.stops > 0, `the halo is drawn at ${time}s`);
+      assert.match(frame.lens, /halo-lens/, `the lens bends the board at ${time}s`);
+      assert.equal((await halo(time)).markup, frame.markup, `${time}s is one frame however it is reached`);
+    }
+    assert.deepEqual(thrown, [], 'the page threw');
+    console.log('PASS a brilliant move sends one halo across the board, from the clock alone');
+  })();
 } catch (error) {
   failed = true;
   console.error(error);

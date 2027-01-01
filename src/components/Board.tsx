@@ -25,8 +25,11 @@ import {
   type BoardGesture,
 } from '../lib/boardGesture';
 import {
+  HALO_PUSH,
   MOVE_BADGE,
   MOVE_IMPACT,
+  MOVE_LANDING,
+  haloAt,
   arriving,
   leaving,
   overshoot,
@@ -34,6 +37,7 @@ import {
   moveSpan,
   springSettle,
   timedProgress,
+  type Halo,
 } from '../lib/animation';
 import {
   mindPieceStrength,
@@ -46,6 +50,7 @@ import {
   annotationColors,
   annotationInk,
   annotationSquareAlpha,
+  brilliantHaloRings,
   fontUi,
   tokens,
 } from '../lib/tokens';
@@ -78,6 +83,7 @@ type BoardProps = {
   boardRef: RefObject<HTMLDivElement>;
   positions: Positions;
   lastMove: LastMove | null;
+  brilliant: LastMove | null;
   highlights: BoardHighlight[];
   arrows: BoardArrow[];
   captureFlash: CaptureFlash | null;
@@ -457,6 +463,7 @@ const COORDS = { white: coordSet('white'), black: coordSet('black') };
 const BOARD_LAYER_Z = {
   pieces: 1,
   overlay: 3,
+  halo: 3,
   captureFlash: 4,
   badge: 5,
 } as const;
@@ -492,6 +499,90 @@ function BoardLayer({
     </svg>
   );
 }
+
+const HALO_LENS_ID = 'halo-lens';
+const HALO_LENS_SPAN = BOARD_SIZE * Math.SQRT2;
+const HALO_LENS_REST = '0.5 0.5';
+const HALO_BLUE_TO_GRAY = '0 0 1 0 0  0 0 1 0 0  0 0 1 0 0  0 0 0 0 1';
+const HALO_FIELD_PX = 256;
+const HALO_EDGE_PX = 16;
+
+function paintedUrl(size: number, paint: (x: number, y: number, pixel: Uint8ClampedArray, at: number) => void): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) return '';
+  const image = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) paint(x, y, image.data, (y * size + x) * 4);
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL();
+}
+
+let haloImages: { field: string; edge: string } | null = null;
+function haloLensImages() {
+  if (typeof document === 'undefined') return { field: '', edge: '' };
+  return (haloImages ??= {
+    field: paintedUrl(HALO_FIELD_PX, (x, y, pixel, at) => {
+      const dx = ((x + 0.5) / HALO_FIELD_PX) * 2 - 1;
+      const dy = ((y + 0.5) / HALO_FIELD_PX) * 2 - 1;
+      const length = Math.hypot(dx, dy);
+      pixel[at] = 127.5 + (127.5 * dx) / length;
+      pixel[at + 1] = 127.5 + (127.5 * dy) / length;
+      pixel[at + 2] = (255 * length) / Math.SQRT2;
+      pixel[at + 3] = 255;
+    }),
+    edge: paintedUrl(HALO_EDGE_PX, (x, y, pixel, at) => {
+      const inside = x > 0 && y > 0 && x < HALO_EDGE_PX - 1 && y < HALO_EDGE_PX - 1;
+      pixel.fill(255, at, at + 3);
+      pixel[at + 3] = inside ? 255 : 0;
+    }),
+  });
+}
+
+function HaloLens({ cx, cy, halo }: { cx: number; cy: number; halo: Halo | null }) {
+  const images = haloLensImages();
+  const table = halo ? halo.lens.map((value) => value.toFixed(4)).join(' ') : HALO_LENS_REST;
+  const scale = halo ? (-2 * HALO_PUSH * halo.strength) / BOARD_SIZE : 0;
+  return (
+    <defs>
+      <filter
+        id={HALO_LENS_ID}
+        x="0"
+        y="0"
+        width="1"
+        height="1"
+        primitiveUnits="objectBoundingBox"
+        colorInterpolationFilters="sRGB"
+      >
+        <feImage
+          href={images.field}
+          x={cx / BOARD_SIZE - 1}
+          y={cy / BOARD_SIZE - 1}
+          width="2"
+          height="2"
+          preserveAspectRatio="none"
+          result="field"
+        />
+        <feImage href={images.edge} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="edge" />
+        <feColorMatrix in="field" type="matrix" values={HALO_BLUE_TO_GRAY} result="distance" />
+        <feComponentTransfer in="distance" result="profile">
+          <feFuncR type="table" tableValues={table} />
+          <feFuncG type="table" tableValues={table} />
+        </feComponentTransfer>
+        <feComposite in="field" in2="profile" operator="arithmetic" k1="2" k2="-1" k3="-1" k4="1" result="push" />
+        <feComposite in="push" in2="edge" operator="in" result="held" />
+        <feFlood floodColor="rgb(50% 50% 50%)" result="still" />
+        <feComposite in="held" in2="still" operator="over" result="map" />
+        <feDisplacementMap in="SourceGraphic" in2="map" scale={scale} xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  );
+}
+
+const UNBENT_STYLE: CSSProperties = { position: 'absolute', inset: 0 };
+const BENT_STYLE: CSSProperties = { ...UNBENT_STYLE, filter: `url(#${HALO_LENS_ID})` };
 
 function capturePointer(e: React.PointerEvent) {
   try {
@@ -582,6 +673,7 @@ export function Board({
   boardRef,
   positions,
   lastMove,
+  brilliant,
   highlights,
   arrows,
   captureFlash,
@@ -735,6 +827,17 @@ export function Board({
   const sink = mindSink(mind, revealedAt, time);
   const coords = COORDS[orientation];
   const revealStrength = mindRevealStrength(revealedAt, time);
+  const [haloX, haloY] = brilliant
+    ? viewCenter(boardViewPosition(brilliant.toF, brilliant.toR, orientation))
+    : [BOARD_SIZE / 2, BOARD_SIZE / 2];
+  const halo = brilliant
+    ? haloAt(
+        time - brilliant.t - moveSpan(brilliant) * MOVE_LANDING,
+        Math.hypot(Math.max(haloX, BOARD_SIZE - haloX), Math.max(haloY, BOARD_SIZE - haloY)),
+        HALO_LENS_SPAN,
+        brilliantHaloRings,
+      )
+    : null;
   const flash =
     captureFlash && time - captureFlash.t < BOARD_OVERLAY_LIFETIME.captureFlash
       ? {
@@ -777,109 +880,130 @@ export function Board({
               : undefined,
         }}
       >
-        <BoardLayer>
-          {BOARD_DEFS}
-          {sink < 1 && SQUARE_RECTS}
+        <div style={halo ? BENT_STYLE : UNBENT_STYLE}>
+          <BoardLayer>
+            {BOARD_DEFS}
+            <HaloLens cx={haloX} cy={haloY} halo={halo} />
+            {sink < 1 && SQUARE_RECTS}
 
-          {sink >= 1 ? VOID_G : sink > 0 && <g opacity={sink}>{VOID_RECTS}</g>}
+            {sink >= 1 ? VOID_G : sink > 0 && <g opacity={sink}>{VOID_RECTS}</g>}
 
-          {sink < 1 && (
-            <rect
-              width={BOARD_SIZE}
-              height={BOARD_SIZE}
-              fill="url(#board-sheen)"
-              opacity={1 - sink}
-            />
-          )}
-
-          {lastMove &&
-            lastMoveSquares(lastMove).map(({ f, r, fill, alpha }, i) => (
-              <LastMoveRect
-                key={`lm-${i}`}
-                view={boardViewPosition(f, r, orientation)}
-                fill={fill}
-                opacity={lastMoveOpacity[i] * alpha}
+            {sink < 1 && (
+              <rect
+                width={BOARD_SIZE}
+                height={BOARD_SIZE}
+                fill="url(#board-sheen)"
+                opacity={1 - sink}
               />
-            ))}
+            )}
 
-          {litHighlights.map(({ h, age, opacity }, i) => {
-            return (
-              <HlRing
-                key={`hl-${h.sq}-${h.t}-${i}`}
-                view={squareViewPosition(h.sq, orientation)}
-                opacity={opacity}
-                scale={0.86 + overshoot(age / HIGHLIGHT_POP) * 0.14}
-              />
-            );
-          })}
+            {lastMove &&
+              lastMoveSquares(lastMove).map(({ f, r, fill, alpha }, i) => (
+                <LastMoveRect
+                  key={`lm-${i}`}
+                  view={boardViewPosition(f, r, orientation)}
+                  fill={fill}
+                  opacity={lastMoveOpacity[i] * alpha}
+                />
+              ))}
 
-          {checkView &&
-            checkOpacity > 0 &&
-            squareRect(checkView, 'url(#board-check-glow)', checkOpacity)}
-        </BoardLayer>
-
-        <div aria-hidden="true" style={BOARD_LAYER_STYLE[BOARD_LAYER_Z.pieces]}>
-          {positionEntries.map(([id, p]) => {
-            const strength = mindFrame
-              ? mindPieceStrength(mindFrame, idxToSq(p.f, p.r), time)
-              : revealStrength;
-            if (strength <= 0) return null;
-            const visual = pieceVisual(p, time);
-            const opacity = visual.opacity * strength;
-            if (opacity <= 0) return null;
-            const view = boardViewPosition(visual.f, visual.r, orientation);
-            return (
-              <Piece
-                key={id}
-                type={p.type}
-                side={p.side}
-                x={view.x * 100}
-                y={view.y * 100}
-                scale={visual.scale}
-                opacity={opacity}
-                lift={visual.lift}
-                z={visual.isMoving ? 5 : p.captured ? 4 : 1}
-              />
-            );
-          })}
-        </div>
-
-        <BoardLayer z={BOARD_LAYER_Z.overlay}>
-          {sink < 1 && coords.lit}
-          {sink >= 1 ? coords.mindG : sink > 0 && <g opacity={sink}>{coords.mind}</g>}
-          <g filter="url(#arrow-shadow)">
-            {arrowShapes.map(({ arrow: a, d, guideD, maskId }, i) => {
-              if (!d) return null;
-              const age = time - a.t;
-              const opacity = overlayOpacity(age, BOARD_OVERLAY_LIFETIME.arrow, a.pinned);
-              if (opacity <= 0) return null;
-              const draw = arriving(age, ARROW_DRAW_DURATION);
+            {litHighlights.map(({ h, age, opacity }, i) => {
               return (
-                <g key={`arr-${a.from}-${a.to}-${a.t}-${i}`} opacity={opacity}>
-                  <mask id={maskId} maskUnits="userSpaceOnUse">
-                    <rect x="0" y="0" width={BOARD_SIZE} height={BOARD_SIZE} fill="black" />
-                    <path
-                      d={guideD}
-                      fill="none"
-                      stroke="white"
-                      strokeWidth="86"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      pathLength={1}
-                      strokeDasharray={1}
-                      strokeDashoffset={1 - draw}
-                    />
-                  </mask>
-                  <path
-                    d={d}
-                    fill={tokens.boardArrow}
-                    mask={`url(#${maskId})`}
-                  />
-                </g>
+                <HlRing
+                  key={`hl-${h.sq}-${h.t}-${i}`}
+                  view={squareViewPosition(h.sq, orientation)}
+                  opacity={opacity}
+                  scale={0.86 + overshoot(age / HIGHLIGHT_POP) * 0.14}
+                />
               );
             })}
-          </g>
-        </BoardLayer>
+
+            {checkView &&
+              checkOpacity > 0 &&
+              squareRect(checkView, 'url(#board-check-glow)', checkOpacity)}
+          </BoardLayer>
+
+          <div aria-hidden="true" style={BOARD_LAYER_STYLE[BOARD_LAYER_Z.pieces]}>
+            {positionEntries.map(([id, p]) => {
+              const strength = mindFrame
+                ? mindPieceStrength(mindFrame, idxToSq(p.f, p.r), time)
+                : revealStrength;
+              if (strength <= 0) return null;
+              const visual = pieceVisual(p, time);
+              const opacity = visual.opacity * strength;
+              if (opacity <= 0) return null;
+              const view = boardViewPosition(visual.f, visual.r, orientation);
+              return (
+                <Piece
+                  key={id}
+                  type={p.type}
+                  side={p.side}
+                  x={view.x * 100}
+                  y={view.y * 100}
+                  scale={visual.scale}
+                  opacity={opacity}
+                  lift={visual.lift}
+                  z={visual.isMoving ? 5 : p.captured ? 4 : 1}
+                />
+              );
+            })}
+          </div>
+
+          <BoardLayer z={BOARD_LAYER_Z.overlay}>
+            {sink < 1 && coords.lit}
+            {sink >= 1 ? coords.mindG : sink > 0 && <g opacity={sink}>{coords.mind}</g>}
+            <g filter="url(#arrow-shadow)">
+              {arrowShapes.map(({ arrow: a, d, guideD, maskId }, i) => {
+                if (!d) return null;
+                const age = time - a.t;
+                const opacity = overlayOpacity(age, BOARD_OVERLAY_LIFETIME.arrow, a.pinned);
+                if (opacity <= 0) return null;
+                const draw = arriving(age, ARROW_DRAW_DURATION);
+                return (
+                  <g key={`arr-${a.from}-${a.to}-${a.t}-${i}`} opacity={opacity}>
+                    <mask id={maskId} maskUnits="userSpaceOnUse">
+                      <rect x="0" y="0" width={BOARD_SIZE} height={BOARD_SIZE} fill="black" />
+                      <path
+                        d={guideD}
+                        fill="none"
+                        stroke="white"
+                        strokeWidth="86"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pathLength={1}
+                        strokeDasharray={1}
+                        strokeDashoffset={1 - draw}
+                      />
+                    </mask>
+                    <path
+                      d={d}
+                      fill={tokens.boardArrow}
+                      mask={`url(#${maskId})`}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          </BoardLayer>
+        </div>
+
+        {halo && (
+          <BoardLayer z={BOARD_LAYER_Z.halo}>
+            <defs>
+              <radialGradient id="halo-rings" gradientUnits="userSpaceOnUse" cx={haloX} cy={haloY} r={halo.extent}>
+                {halo.stops.map((stop, i) => (
+                  <stop
+                    key={i}
+                    offset={stop.offset.toFixed(4)}
+                    stopColor={stop.color}
+                    stopOpacity={stop.opacity.toFixed(3)}
+                  />
+                ))}
+              </radialGradient>
+            </defs>
+            <rect width={BOARD_SIZE} height={BOARD_SIZE} fill="url(#halo-rings)" />
+          </BoardLayer>
+        )}
 
         {gesture && (
           <GestureOverlay gesture={gesture} positions={positions} orientation={orientation} />

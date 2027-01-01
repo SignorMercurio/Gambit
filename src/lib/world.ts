@@ -53,6 +53,7 @@ type WorldSnapshot = {
   chessState: Chess.GameState;
   lastMove: LastMove | null;
   previousMove: LastMove | null;
+  lastBrilliant: LastMove | null;
   highlights: BoardHighlight[];
   arrows: BoardArrow[];
   lastCapture: CaptureFlash | null;
@@ -73,7 +74,10 @@ export type WorldBuild = {
   visualEndTime: number;
 };
 
-type ReplayState = Pick<WorldSnapshot, 'positions' | 'chessState' | 'lastMove' | 'lastCapture' | 'check'>;
+type ReplayState = Pick<
+  WorldSnapshot,
+  'positions' | 'chessState' | 'lastMove' | 'lastBrilliant' | 'lastCapture' | 'check'
+>;
 type ReplayFrame = {
   sourceEventIndex: number;
   state: ReplayState;
@@ -119,6 +123,7 @@ function replaySnapshot(frames: ReplayFrame[], index: number, sequence: ReplaySe
     chessState: state.chessState,
     lastMove: retimed(state.lastMove),
     previousMove: index > 0 ? retimed(frames[index - 1].state.lastMove) : sequence.before,
+    lastBrilliant: retimed(state.lastBrilliant),
     lastCapture: state.lastCapture && {
       ...state.lastCapture,
       t: at(state.lastCapture.t),
@@ -350,6 +355,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     chessState: initialSetup.chessState,
     lastMove: null,
     previousMove: null,
+    lastBrilliant: null,
     highlights: [],
     arrows: [],
     lastCapture: null,
@@ -371,6 +377,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     positions: w.positions,
     chessState: w.chessState,
     lastMove: null,
+    lastBrilliant: null,
     lastCapture: null,
     check: checkAt(w.chessState, replayFrames.length),
   });
@@ -406,6 +413,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
     w.chessState = setup.chessState;
     w.lastMove = null;
     w.previousMove = null;
+    w.lastBrilliant = null;
     w.highlights = [];
     w.arrows = [];
     w.lastCapture = null;
@@ -572,6 +580,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           w.check = checkAt(w.chessState, event.t);
           w.previousMove = w.lastMove;
           w.lastMove = lastMoveAt(move, event.t, event.annotation);
+          if (event.annotation === 'brilliant') w.lastBrilliant = w.lastMove;
           if (moved.captureFlash) {
             w.lastCapture = { ...moved.captureFlash, id: String(event.line) };
           }
@@ -579,11 +588,13 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           if (hasReplay && branchStack.length === 0) {
             const ordinal = replayFrames.length;
             const replayMove = movePosition(replayState.positions, move, ordinal);
+            const lastMove = lastMoveAt(move, ordinal, event.annotation);
             replayState = {
               positions: replayMove.positions,
               chessState: w.chessState,
               check: checkAt(w.chessState, ordinal),
-              lastMove: lastMoveAt(move, ordinal, event.annotation),
+              lastMove,
+              lastBrilliant: event.annotation === 'brilliant' ? lastMove : replayState.lastBrilliant,
               lastCapture: replayMove.captureFlash
                 ? { ...replayMove.captureFlash, id: String(event.line) }
                 : replayState.lastCapture,

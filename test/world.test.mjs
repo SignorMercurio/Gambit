@@ -294,3 +294,19 @@ test('check follows the position, never a + in the SAN', async () => {
   assert.equal(snapshots[4].check?.sq, 'e8');
   assert.equal(snapshots[5].check, null);
 });
+
+test('the last brilliant move outlives the move after it, and a new position clears it', async () => {
+  const { events, world } = worldWithEvents(
+    ['[00:01] e4', '[00:02] e5', '[00:03] Nf3!!', '[00:03.5] Nc6', '[00:05] Bb5!', '[00:08] st'].join('\n'),
+  );
+  const at = (time) => worldFrameAtTime(world, events, time).snapshot;
+  assert.equal(at(2.5).lastBrilliant, null);
+  assert.deepEqual(at(3.2).lastBrilliant, at(3.2).lastMove);
+  for (const time of [3.8, 6]) {
+    const { lastBrilliant, lastMove } = at(time);
+    assert.equal(lastBrilliant.t, 3, 'the halo keeps its own landing');
+    assert.notEqual(lastMove.t, 3);
+    assert.equal(lastBrilliant.annotation, 'brilliant');
+  }
+  assert.equal(at(8.5).lastBrilliant, null);
+});

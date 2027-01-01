@@ -94,6 +94,13 @@ export const annotationColors: Record<MoveAnnotation, string> = {
   blunder: '#fa412d',
 };
 
+export const brilliantHaloRings = [
+  [16, 128, 160],
+  [40, 198, 190],
+  [150, 238, 210],
+  [235, 255, 248],
+] as const;
+
 export const annotationInk = '#ffffff';
 
 export const annotationSquareAlpha = { onLight: 0.42, onDark: 0.58 } as const;

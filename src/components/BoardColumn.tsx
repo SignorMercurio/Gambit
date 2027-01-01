@@ -535,6 +535,7 @@ export function BoardColumn(p: BoardColumnProps) {
             boardRef={p.boardRef}
             positions={world.positions}
             lastMove={world.lastMove}
+            brilliant={world.lastBrilliant}
             highlights={world.highlights}
             arrows={world.arrows}
             captureFlash={world.lastCapture}
