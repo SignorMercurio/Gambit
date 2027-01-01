@@ -24,6 +24,7 @@ const subtitleImportErrorId = 'subtitle-import-error';
 const setupTabId = 'setup-tab';
 const scriptTabId = 'script-tab';
 const panelId = 'side-panel';
+export const PANEL_REGION_ID = 'editor-panel';
 const fenErrorId = 'fen-error';
 const scriptTextId = 'script-text';
 const subtitleTextId = 'subtitle-text';
@@ -208,7 +209,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
   };
 
   return (
-    <aside className="side-col">
+    <aside className="side-col" id={PANEL_REGION_ID} aria-label="Editor">
       <div className="panel-title-row">
         <div
           className="mode-tabs"

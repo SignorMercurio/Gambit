@@ -109,6 +109,7 @@ or a line (`L12`) jumps there instead.
 | `M` | Mute or unmute the move sound |
 | `E` | Export the board PNG |
 | `1` `2` | Script / Setup tab |
+| `⌘\` | Show or hide the editor panel (a drawer over the board in a narrow window) |
 | `⌘Z` `⇧⌘Z` | Undo / redo script edits |
 | `F8` | Go to the next error |
 | `⌘↵` | In an editor, seek to the caret's line (or click its line number) |

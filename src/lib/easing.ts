@@ -31,6 +31,6 @@ const each = <T>(make: (points: Points) => T) =>
 export const EASE = each((points) => `cubic-bezier(${points.join(', ')})`);
 export const ease = each((points) => cubicBezier(...points));
 
-export const DURATION = { sm: 150, md: 250, lg: 350 } as const;
+export const DURATION = { sm: 150, md: 250, lg: 350, xl: 560 } as const;
 export const FADE_MS = DURATION.sm;
 export const FADE_OUT_MS = 120;

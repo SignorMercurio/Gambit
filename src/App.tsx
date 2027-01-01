@@ -7,12 +7,12 @@ import type { BoardOrientation } from './lib/boardOrientation';
 import type { MarkerKind } from './lib/tokens';
 import * as Chess from './lib/chess';
 import { DEFAULT_SCRIPT, DEFAULT_SUBTITLES } from './lib/defaults';
-import { DEFAULT_SCRIPT_FILE_NAME, DRAFT_KEYS, DRAFTS_REFUSED, drafts } from './lib/drafts';
+import { DEFAULT_SCRIPT_FILE_NAME, DRAFT_KEYS, DRAFTS_REFUSED, PANEL_NARROW_QUERY, drafts } from './lib/drafts';
 import { createClock, useClockValue } from './lib/clock';
 import { moveSoundEnabled } from './lib/moveSound';
 import { getActiveSubtitle, getSubtitleEnd, parseSrt } from './lib/subtitles';
 import { PresentationMoves } from './components/PresentationMoves';
-import { SidePanel, type LineJump, type PanelTab } from './components/SidePanel';
+import { PANEL_REGION_ID, SidePanel, type LineJump, type PanelTab } from './components/SidePanel';
 import { useBoardExport, type BoardExportState } from './components/useBoardExport';
 import { useNarration } from './components/useNarration';
 import {
@@ -46,7 +46,7 @@ import {
   type TransportKey,
 } from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
-import { DURATION } from './lib/easing';
+import { DURATION, EASE } from './lib/easing';
 import { reflow, type Parts } from './lib/motion';
 import { useGhostExit } from './components/useGhostExit';
 import { THEME_KEY, THEMES, parseTheme, themeAttribute, type Theme } from './lib/theme';
@@ -80,6 +80,19 @@ const themeIcon = (shape: React.ReactNode) => (
     {shape}
   </svg>
 );
+const PANEL_ICON = themeIcon(
+  <>
+    <rect x="3" y="4.5" width="18" height="15" rx="2" />
+    <path d="M14.5 4.5v15" />
+  </>,
+);
+const DRAWER_INERT = '.title-block, .header-actions, .stage, .controls';
+const subscribeNarrow = (notify: () => void) => {
+  const query = window.matchMedia(PANEL_NARROW_QUERY);
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+};
+const readNarrow = () => window.matchMedia(PANEL_NARROW_QUERY).matches;
 const THEME_ICONS: Record<Theme, React.ReactElement> = {
   system: themeIcon(
     <>
@@ -126,11 +139,12 @@ const stageParts = (): Parts => {
     prefs: q('.transport-prefs'),
     exits: q('.present-controls'),
     panel: q('.side-col'),
+    veil: q('.panel-veil'),
     moves: q('.present-moves'),
   };
 };
-const reflowStage = (apply: () => void, duration: number) =>
-  reflow(stageParts, () => flushSync(apply), duration, STAGE_MOTION);
+const reflowStage = (apply: () => void, duration: number, easing?: string) =>
+  reflow(stageParts, () => flushSync(apply), duration, { ...STAGE_MOTION, easing });
 
 const lostWork = (lost: string, next: string) => lost.trim() !== '' && lost !== next;
 const ARROW_EXEMPT = `${SPACE_EXEMPT}, [role="toolbar"], [role="tablist"]`;
@@ -196,6 +210,43 @@ export default function App() {
   const [present, setPresent] = useState(RENDER_MODE);
   const [presentPgnRaw, setPresentPgn] = useDraftText(DRAFT_KEYS.presentPgn, '0');
   const presentPgn = presentPgnRaw === '1';
+  const [panelRaw, setPanelRaw] = useDraftText(DRAFT_KEYS.panel, '1');
+  const narrow = useSyncExternalStore(subscribeNarrow, readNarrow);
+  const [drawer, setDrawer] = useState(false);
+  const panelOpen = narrow ? drawer : panelRaw !== '0';
+  const panelShown = panelOpen && !present;
+  const drawerShown = narrow && panelShown;
+  const panelBtnRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useLatest({ open: panelOpen, narrow, present });
+  const setPanel = useCallback(
+    (next?: boolean) => {
+      const { open, narrow, present } = panelRef.current;
+      const opening = next ?? !open;
+      if (opening === open || present) return;
+      const within = document.activeElement?.closest('.side-col') != null;
+      reflowStage(
+        () => (narrow ? setDrawer(opening) : setPanelRaw(opening ? '1' : '0')),
+        DURATION.xl,
+        EASE.outStrong,
+      );
+      const target = opening
+        ? narrow && document.querySelector<HTMLElement>('.side-col [role="tab"][aria-selected="true"]')
+        : (within || narrow) && panelBtnRef.current;
+      if (target) target.focus({ preventScroll: true });
+    },
+    [panelRef, setPanelRaw],
+  );
+  useEffect(() => {
+    if (!narrow) setDrawer(false);
+  }, [narrow]);
+  useEffect(() => {
+    if (!drawerShown) return;
+    const behind = [...document.querySelectorAll<HTMLElement>(DRAWER_INERT)];
+    for (const el of behind) el.inert = true;
+    return () => {
+      for (const el of behind) el.inert = false;
+    };
+  }, [drawerShown]);
   const [moveSoundRaw, setMoveSoundDraft] = useDraftText(DRAFT_KEYS.moveSound, '1');
   const moveSoundOn = moveSoundEnabled(moveSoundRaw);
   const [themeRaw, setTheme] = useDraftText(THEME_KEY, 'system');
@@ -564,9 +615,12 @@ export default function App() {
   );
 
   const onJump = useCallback((target: LineJump | null) => {
-    if (target) setTab(target.field === 'script' ? 'script' : 'setup');
+    if (target) {
+      setTab(target.field === 'script' ? 'script' : 'setup');
+      setPanel(true);
+    }
     setJump(target && { ...target });
-  }, []);
+  }, [setPanel]);
 
   const errorJumps = useMemo<LineJump[]>(
     () => [
@@ -691,7 +745,9 @@ export default function App() {
     function onKeyDown(e: KeyboardEvent) {
       if (paletteOpenRef.current) return;
       if (e.key === 'Escape') {
-        togglePresent(false);
+        const { open, narrow, present } = panelRef.current;
+        if (!open || !narrow || present) togglePresent(false);
+        else if (!e.defaultPrevented) setPanel(false);
         return;
       }
       if (e.defaultPrevented) return;
@@ -713,6 +769,11 @@ export default function App() {
         setPaletteOpen('keys');
         return;
       }
+      if (combo === KEYS.panel) {
+        e.preventDefault();
+        setPanel();
+        return;
+      }
       if (within(e, TYPING_SELECTOR) || (e.repeat && !combo.includes('Mod'))) return;
       const command = commandsRef.current.find((c) => c.keys === combo);
       if (!command) return;
@@ -730,7 +791,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleTransportKey, paletteOpenRef, togglePresent]);
+  }, [handleTransportKey, paletteOpenRef, panelRef, setPanel, togglePresent]);
 
   const togglePresentPgn = useCallback(
     () => reflowStage(() => setPresentPgn((v) => (v === '1' ? '0' : '1')), DURATION.md),
@@ -792,8 +853,18 @@ export default function App() {
           history.undo.length > 0 && { title: 'Undo script edit', keys: KEYS.undo, run: undo },
           history.redo.length > 0 && { title: 'Redo script edit', keys: KEYS.redo, run: redo },
           errorJumps.length > 0 && { title: 'Go to next error', keys: KEYS.nextError, run: nextError },
-          tab !== 'script' && { title: 'Show Script', keys: KEYS.script, run: () => setTab('script') },
-          tab !== 'setup' && { title: 'Show Setup', keys: KEYS.setup, run: () => setTab('setup') },
+          { title: panelOpen ? 'Hide editor panel' : 'Show editor panel', keys: KEYS.panel, run: () => setPanel() },
+          ...(['script', 'setup'] as const).map(
+            (t) =>
+              (tab !== t || !panelOpen) && {
+                title: t === 'script' ? 'Show Script' : 'Show Setup',
+                keys: KEYS[t],
+                run: () => {
+                  setTab(t);
+                  setPanel(true);
+                },
+              },
+          ),
           scriptText !== '' && { title: 'New script', run: onNewScript },
           scriptText !== DEFAULT_SCRIPT && {
             title: 'Load example script',
@@ -823,7 +894,7 @@ export default function App() {
     <div
       className={`app${present ? ' app--present' : ''}${
         showPresentPgn ? ' app--present-pgn' : ''
-      }${present && chromeHidden ? ' app--idle' : ''}${RENDER_MODE ? ' app--render' : ''}`}
+      }${present && chromeHidden ? ' app--idle' : ''}${panelShown ? '' : ' app--folded'}${RENDER_MODE ? ' app--render' : ''}`}
     >
       {narration && <audio ref={narrationTrack.audioRef} src={narration.url} preload="auto" />}
       <div className="sr-only" role="status" aria-live="polite">
@@ -888,6 +959,18 @@ export default function App() {
             Present
           </button>
         </div>
+        <button
+          type="button"
+          className="panel-toggle"
+          ref={panelBtnRef}
+          onClick={() => setPanel()}
+          aria-label="Editor panel"
+          aria-expanded={panelOpen}
+          aria-controls={PANEL_REGION_ID}
+          data-tip={`${panelOpen ? 'Hide' : 'Show'} editor panel${keyHint('panel')}`}
+        >
+          {PANEL_ICON}
+        </button>
       </header>
 
       <main className="main">
@@ -955,7 +1038,8 @@ export default function App() {
           />
         )}
 
-        {!present && (
+        {drawerShown && <div className="panel-veil" onClick={() => setPanel(false)} />}
+        {panelShown && (
           <SidePanel
             tab={tab}
             onTab={setTab}

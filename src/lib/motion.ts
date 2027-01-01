@@ -136,7 +136,11 @@ export function reflow(
   collect: () => Parts,
   mutate: () => void,
   duration: number,
-  { plates = {}, slideIn = {} }: { plates?: Record<string, string>; slideIn?: Record<string, number> } = {},
+  {
+    plates = {},
+    slideIn = {},
+    easing,
+  }: { plates?: Record<string, string>; slideIn?: Record<string, number>; easing?: string } = {},
 ): void {
   const level = motionLevel();
   if (level === 'none') {
@@ -160,11 +164,11 @@ export function reflow(
     const was = before.get(name);
     if (el && hasBox(el.getBoundingClientRect())) {
       if (was) {
-        if (level === 'full') moveFrom(el, was.box, duration, { pseudo: plates[name] });
+        if (level === 'full') moveFrom(el, was.box, duration, { pseudo: plates[name], easing });
       } else if (level === 'full') {
         arrive(el, duration, faded.get(name));
         if (slideIn[name]) {
-          el.animate({ translate: [`${slideIn[name]}px 0px`, '0px 0px'] }, { duration, easing: EASE.out });
+          el.animate({ translate: [`${slideIn[name]}px 0px`, '0px 0px'] }, { duration, easing: easing ?? EASE.out });
         }
       } else {
         fadeIn(el, FADE_MS);

@@ -5,6 +5,7 @@ export const DRAFT_KEYS = {
   orientation: 'gambit:draft:board-orientation',
   presentPgn: 'gambit:draft:present-pgn',
   moveSound: 'gambit:draft:move-sound',
+  panel: 'gambit:draft:panel',
 } as const;
 
 export const DEFAULT_SCRIPT_FILE_NAME = 'script.gambit';
@@ -47,3 +48,5 @@ export const drafts = createDrafts(() => window.localStorage);
 
 export const DRAFTS_REFUSED =
   "Changes are not being saved: this browser's storage is full or blocked. Export the script to keep it.";
+
+export const PANEL_NARROW_QUERY = '(max-width: 1240px)';

@@ -47,6 +47,7 @@ const PROBE = `
 const KEY = {
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
   p: { key: 'p', code: 'KeyP', windowsVirtualKeyCode: 80 },
+  fold: { key: '\\', code: 'Backslash', windowsVirtualKeyCode: 220, modifiers: 4 },
 };
 
 const vite = await createServer({ root: ROOT, logLevel: 'silent', server: { port: 0, host: '127.0.0.1' } });
@@ -182,6 +183,7 @@ try {
       return { start, mid: box('.board-wrap'), present: !!document.querySelector('.app--present') };
     `);
     assert.ok(entering.present);
+    assert.ok(await probe(`return !!document.querySelector('.app--present.app--folded');`), 'present mode is the folded layout');
     near(entering.start, before, 'the first frame of the board in present mode');
     await press('Escape');
     const back = await probe(`
@@ -191,9 +193,49 @@ try {
       return { start, end: box('.board-wrap'), present: !!document.querySelector('.app--present') };
     `);
     assert.equal(back.present, false);
+    assert.ok(await probe(`return !!document.querySelector('.app:not(.app--folded) .side-col');`), 'leaving it brings the panel back as it was');
     near(back.start, entering.mid, 'the first frame of the way back');
     near(back.end, before, 'the board back where it started');
     await probe(`settle();`);
+  });
+
+  await check('folding the editor panel carries the board, holds its button still, and survives a reload', async () => {
+    const before = await probe(`return { board: box('.board-wrap'), button: box('.panel-toggle') };`);
+    await press('fold');
+    const folding = await probe(`
+      hold(0);
+      const start = box('.board-wrap');
+      hold(0.5);
+      const toggle = document.querySelector('.panel-toggle');
+      return { start, mid: box('.board-wrap'), button: boxOf(toggle), expanded: toggle.getAttribute('aria-expanded') };
+    `);
+    assert.equal(folding.expanded, 'false');
+    near(folding.start, before.board, 'the first frame of the board beside a folded panel');
+    assert.deepEqual(folding.button, before.button, 'the fold button stays where it is');
+    await press('fold');
+    const back = await probe(`
+      hold(0);
+      const start = box('.board-wrap');
+      hold(1);
+      return { start, end: box('.board-wrap'), panel: !!document.querySelector('.main > .side-col') };
+    `);
+    assert.ok(back.panel);
+    near(back.start, folding.mid, 'the first frame of the way back');
+    near(back.end, before.board, 'the board back where it started');
+    await probe(`settle();`);
+
+    await press('fold');
+    await probe(`settle(); window.stale = true;`);
+    await page.send('Page.reload');
+    await waitFor(page, `!window.stale && document.readyState === 'complete' && !!document.querySelector('.board')`, 'the app again');
+    const reloaded = await probe(`
+      return { panel: !!document.querySelector('.side-col'), moving: running().length, button: box('.panel-toggle') };
+    `);
+    assert.deepEqual(reloaded, { panel: false, moving: 0, button: before.button }, 'a folded panel is drawn folded, at once');
+    await press('fold');
+    await probe(`settle(); window.stale = true;`);
+    await page.send('Page.reload');
+    await waitFor(page, `!window.stale && document.readyState === 'complete' && !!document.querySelector('.main > .side-col')`, 'the panel again');
   });
 
   const write = async (text) => {

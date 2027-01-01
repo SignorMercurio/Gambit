@@ -22,6 +22,7 @@ test('a key press spells the shortcut a command declares', async () => {
   assert.equal(shortcutOf(press(']')), KEYS.faster);
   assert.equal(shortcutOf(press('F8')), KEYS.nextError);
   assert.equal(shortcutOf(press('Enter', { ctrlKey: true })), KEYS.seekLine);
+  assert.equal(shortcutOf(press('\\', { metaKey: true })), KEYS.panel, 'the fold key is not bold in a text field');
 });
 
 test('transport keys and bare modifiers never reach the command table', async () => {

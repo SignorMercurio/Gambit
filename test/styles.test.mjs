@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { load } from './support.mjs';
 import { bareStyles, cssRules, cssRule, cssNum, layers, cssLengths, styleRegions, mediaRegions, axis, contrast, palette, rgbOf } from './css.mjs';
 
 test('the recording frame is an authored size, never viewport-derived', async () => {
@@ -689,4 +690,19 @@ test('the Chinese rules are scoped to :lang(zh)', async () => {
   );
   assert.deepEqual(new Set(chinese.map((d) => d.prop)).size, 3, 'autospace, trim and justify are all declared');
   for (const d of chinese) assert.match(d.selector, /:lang\(zh\)/, `${d.prop} only applies to Chinese`);
+});
+
+test('the editor panel folds to nothing and covers a narrow stage instead of stacking under it', async () => {
+  const { PANEL_NARROW_QUERY } = await load('/src/lib/drafts.ts');
+  const narrow = mediaRegions.filter((r) => r.query === `@media ${PANEL_NARROW_QUERY}`);
+  assert.equal(narrow.length, 1, 'the script asks the same question the sheet does');
+  const folded = cssRule('.app--folded .main');
+  assert.match(folded, /grid-template-columns:\s*minmax\(0,\s*1fr\);/, 'a folded panel leaves the stage the whole row');
+  assert.doesNotMatch(folded, /insp/);
+  assert.doesNotMatch(cssRule('.app--present .main'), /grid-template-areas/, 'present mode is the folded layout, not a second one');
+  assert.doesNotMatch(cssRules('.main', narrow[0].css).join(''), /insp/, 'a narrow window has no row for the panel');
+  const drawer = cssRules('.side-col', narrow[0].css).join('');
+  assert.match(drawer, /position:\s*fixed/);
+  assert.match(drawer, /z-index:\s*var\(--z-panel\)/);
+  assert.match(drawer, /width:\s*min\(var\(--side-panel-width\),\s*100vw - \d+px\)/, 'a strip of the stage stays in view');
 });

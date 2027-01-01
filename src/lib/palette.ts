@@ -20,6 +20,7 @@ export const KEYS = {
   redo: 'Shift+Mod+Z',
   nextError: 'F8',
   seekLine: 'Mod+Enter',
+  panel: 'Mod+\\',
 } as const;
 
 const MAC =
