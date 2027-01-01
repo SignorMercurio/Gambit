@@ -25,7 +25,14 @@ import { fadeIn, fadeInNew, glideTo, motionLevel } from '../lib/motion';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
 import { markerColors, markerForms, markerLanes, type MarkerKind } from '../lib/tokens';
 import { pointTip } from '../lib/tooltip';
-import { worldFrameAtTime, type WorldBuild } from '../lib/world';
+import {
+  visibleArrow,
+  visibleHighlight,
+  worldFrameAtTime,
+  type BoardArrow,
+  type BoardHighlight,
+  type WorldBuild,
+} from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
 
@@ -217,7 +224,7 @@ type BoardColumnProps = {
   onSpeed: (speed: number) => void;
   moveSoundOn: boolean;
   onToggleMoveSound: () => void;
-  onGestureLine: (body: string, time: number, shownT?: number) => void;
+  onGestureLine: (body: string, time: number, shown?: BoardHighlight | BoardArrow) => void;
   onMoveGesture: (from: string, to: string, time: number, chessState: GameState) => void;
   onMoveRejected: (from: string, time: number, chessState: GameState) => void;
   presentControls: ReactNode;
@@ -554,14 +561,10 @@ export function BoardColumn(p: BoardColumnProps) {
             onMoveRejected={(from) => p.onMoveRejected(from, time, world.chessState)}
             onMoveGesture={(from, to) => p.onMoveGesture(from, to, time, world.chessState)}
             onArrowGesture={(from, to) =>
-              p.onGestureLine(
-                `${from}->${to}`,
-                time,
-                world.arrows.find((a) => a.from === from && a.to === to)?.t,
-              )
+              p.onGestureLine(`${from}->${to}`, time, visibleArrow(world.arrows, from, to, time))
             }
             onHighlightGesture={(sq) =>
-              p.onGestureLine(`hl ${sq}`, time, world.highlights.find((h) => h.sq === sq)?.t)
+              p.onGestureLine(`hl ${sq}`, time, visibleHighlight(world.highlights, sq, time))
             }
           />
 

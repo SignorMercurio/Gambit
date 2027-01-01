@@ -36,7 +36,7 @@ import {
 import { fmtTime, lastAtLine, lastEventIndexAt, parseScript } from './lib/timeline';
 import { useLatest } from './components/useLatest';
 import { usePill } from './components/useSlidingMark';
-import { buildWorld, setupFromFen, worldFrameAt } from './lib/world';
+import { buildWorld, setupFromFen, worldFrameAt, type BoardArrow, type BoardHighlight } from './lib/world';
 import {
   landBetween,
   playbackDuration,
@@ -561,9 +561,9 @@ export default function App() {
     if (!playingRef.current) clock.set(landBetween(plan.t, plan.nextT));
   };
 
-  const recordGestureLine = (body: string, time: number, shownT?: number) => {
+  const recordGestureLine = (body: string, time: number, shown?: BoardHighlight | BoardArrow) => {
     if (gestureIsStale()) return;
-    const erased = shownT == null ? null : eraseAnnotation(events, scriptText, shownT, body);
+    const erased = shown ? eraseAnnotation(events, scriptText, shown) : null;
     if (erased != null) {
       applyScript(erased, 'push');
       return;

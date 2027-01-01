@@ -34,8 +34,8 @@ const lastMoveAt = (move: Chess.Move, t: number, annotation?: MoveAnnotation): L
   annotation,
 });
 
-export type BoardHighlight = { sq: string; t: number; pinned?: boolean };
-export type BoardArrow = { from: string; to: string; t: number; pinned?: boolean };
+export type BoardHighlight = { sq: string; t: number; line: number; pinned?: boolean };
+export type BoardArrow = { from: string; to: string; t: number; line: number; pinned?: boolean };
 export type CaptureFlash = { f: number; r: number; t: number; id: string; by: MoveSquares };
 export type BoardCheck = { sq: string; t: number };
 
@@ -44,6 +44,15 @@ export const BOARD_OVERLAY_LIFETIME = {
   arrow: 2.5,
   captureFlash: 0.5,
 } as const;
+
+const shownAt = (overlay: { t: number; pinned?: boolean }, time: number, lifetime: number) =>
+  time >= overlay.t && (overlay.pinned || time - overlay.t < lifetime);
+
+export const visibleHighlight = (highlights: BoardHighlight[], sq: string, time: number) =>
+  highlights.find((h) => h.sq === sq && shownAt(h, time, BOARD_OVERLAY_LIFETIME.highlight));
+
+export const visibleArrow = (arrows: BoardArrow[], from: string, to: string, time: number) =>
+  arrows.find((a) => a.from === from && a.to === to && shownAt(a, time, BOARD_OVERLAY_LIFETIME.arrow));
 
 export const MAX_LIVE_ARROWS = 128;
 export const REPLAY_STEP_SECONDS = 0.5;
@@ -484,7 +493,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
         case 'highlight':
           w.highlights = mergeLatestByKey(
             w.highlights,
-            event.squares.map((sq) => ({ sq, t: event.t, pinned: event.pinned })),
+            event.squares.map((sq) => ({ sq, t: event.t, line: event.line, pinned: event.pinned })),
             (highlight) => highlight.sq,
           );
           touch(event.t, ...event.squares);
@@ -503,7 +512,7 @@ export function buildWorld(events: TimelineEvent[], initialSetup: BoardSetup): W
           }
           w.arrows = mergeLatestByKey(
             w.arrows,
-            [{ from: event.from, to: event.to, t: event.t, pinned: event.pinned }],
+            [{ from: event.from, to: event.to, t: event.t, line: event.line, pinned: event.pinned }],
             (arrow) => `${arrow.from}-${arrow.to}`,
           );
           touch(event.t, event.from, event.to);

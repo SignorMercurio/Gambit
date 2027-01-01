@@ -162,20 +162,45 @@ test('planners never emit a timestamp the parser rejects', async () => {
   );
 });
 
-const erase = (text, shownT, body) => eraseAnnotation(parseScript(text), text, shownT, body);
+const { visibleArrow, visibleHighlight, worldFrameAtTime } = await load('/src/lib/world.ts');
+
+const redraw = (text, time, body) => {
+  const { events, world } = worldWithEvents(text);
+  const { highlights, arrows } = worldFrameAtTime(world, events, time).snapshot;
+  const [, sq] = body.match(/^hl (\w+)$/) ?? [];
+  const [, from, to] = body.match(/^(\w+)->(\w+)$/) ?? [];
+  const shown = sq ? visibleHighlight(highlights, sq, time) : visibleArrow(arrows, from, to, time);
+  return shown ? eraseAnnotation(events, text, shown) : null;
+};
 
 test('repeating an annotation gesture removes the line that drew it', async () => {
   const text = '[00:01.0] e4\n[00:01.5] hl e4\n[00:02.0] e2->e4\n[00:03.0] e5';
-  assert.equal(erase(text, 1.5, 'hl e4'), '[00:01.0] e4\n[00:02.0] e2->e4\n[00:03.0] e5');
-  assert.equal(erase(text, 2, 'e2->e4'), '[00:01.0] e4\n[00:01.5] hl e4\n[00:03.0] e5');
-  assert.equal(erase(text, 2, 'e4->e2'), null, 'the opposite arrow is a different arrow');
-  assert.equal(erase(text, 1.5, 'hl d4'), null);
+  assert.equal(redraw(text, 2.2, 'hl e4'), '[00:01.0] e4\n[00:02.0] e2->e4\n[00:03.0] e5');
+  assert.equal(redraw(text, 2.2, 'e2->e4'), '[00:01.0] e4\n[00:01.5] hl e4\n[00:03.0] e5');
+  assert.equal(redraw(text, 2.2, 'e4->e2'), null, 'the opposite arrow is a different arrow');
+  assert.equal(redraw(text, 2.2, 'hl d4'), null);
 });
 
 test('erasing one square of a shared highlight line keeps the others', async () => {
-  assert.equal(erase('[00:01.0] hl e4, D5 e4 pin', 1, 'hl e4'), '[00:01.0] hl D5 pin');
-  assert.equal(erase('[00:01.0] hl d5 e4', 1, 'hl e4'), '[00:01.0] hl d5');
-  assert.equal(erase('[00:01.0] e2->e4 pin', 1, 'e2->e4'), '');
+  assert.equal(redraw('[00:01.0] hl e4, D5 e4 pin', 1.2, 'hl e4'), '[00:01.0] hl D5 pin');
+  assert.equal(redraw('[00:01.0] hl d5 e4', 1.2, 'hl e4'), '[00:01.0] hl d5');
+  assert.equal(redraw('[00:01.0] e2->e4 pin', 1.2, 'e2->e4'), '');
+});
+
+test('a mark that has faded is drawn again, never erased', async () => {
+  assert.equal(redraw('[00:01.0] hl e4', 10, 'hl e4'), null, 'the highlight is gone, so a new one is added');
+  assert.equal(redraw('[00:01.0] e2->e4', 10, 'e2->e4'), null);
+  assert.equal(redraw('[00:01.0] hl e4', 3.4, 'hl e4'), '', 'still fading out, so it is still on the board');
+  assert.equal(redraw('[00:01.0] hl e4 pin', 60, 'hl e4'), '', 'a pin stays until it is cleared');
+  assert.equal(redraw('[00:01.0] hl e4 pin\n[00:02.0] cl', 3, 'hl e4'), null, 'a cleared pin is gone');
+});
+
+test('erasing removes the line whose mark the board shows, not another line for the same square', async () => {
+  assert.equal(redraw('[00:01.0] hl e4 pin\n[00:01.0] hl e4', 1.5, 'hl e4'), '[00:01.0] hl e4');
+  assert.equal(redraw('[00:01.0] hl e4\n[00:01.0] hl e4 pin', 1.5, 'hl e4'), '[00:01.0] hl e4');
+  assert.equal(redraw('[00:01.0] e2->e4 pin\n[00:01.0] e2->e4', 1.5, 'e2->e4'), '[00:01.0] e2->e4');
+  assert.equal(redraw('[00:01.0] hl e4 pin\n[00:05.0] hl e4', 10, 'hl e4'), '[00:05.0] hl e4', 'the pin outlasts the later line');
+  assert.equal(redraw('[00:01.0] hl e4\n[00:02.0] hl e4', 2.5, 'hl e4'), '[00:01.0] hl e4', 'the later restatement is the one on the board');
 });
 
 const history = (undo = [], redo = [], typing = false) => ({ undo, redo, typing });

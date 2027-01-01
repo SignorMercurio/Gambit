@@ -1,13 +1,13 @@
 import {
   formatScriptTime,
   lastEventIndexAt,
-  parseScript,
   parseScriptLine,
   rewriteScriptLineTime,
   type ParsedEvent,
   type TimelineEvent,
 } from './timeline';
 import { isValidScriptTimestamp, MAX_SCRIPT_TIMESTAMP_SECONDS } from './playback';
+import type { BoardArrow, BoardHighlight } from './world';
 
 const MAX_SCRIPT_DECI = Math.round(MAX_SCRIPT_TIMESTAMP_SECONDS * 10);
 const capDeci = (limit: number): number =>
@@ -141,27 +141,16 @@ export function planLineInsert(
 export function eraseAnnotation(
   events: TimelineEvent[],
   scriptText: string,
-  shownT: number,
-  body: string,
+  shown: BoardHighlight | BoardArrow,
 ): string | null {
-  const target = parseScript(`${formatScriptTime(0)} ${body}`)[0];
-  if (!target || 'error' in target) return null;
-  const sq = target.kind === 'highlight' ? target.squares[0] : null;
-  const shown = events.filter((e): e is ParsedEvent => {
-    if ('error' in e || e.t !== shownT) return false;
-    if (e.kind === 'highlight') return sq != null && e.squares.includes(sq);
-    return (
-      e.kind === 'arrow' && target.kind === 'arrow' && e.from === target.from && e.to === target.to
-    );
-  });
-  const source = shown[shown.length - 1];
+  const source = events.find((e): e is ParsedEvent => !('error' in e) && e.line === shown.line);
   if (!source) return null;
   const lines = scriptText.split('\n');
   const idx = source.line - 1;
   if (idx < 0 || idx >= lines.length) return null;
-  if (source.kind === 'highlight' && source.squares.length > 1) {
+  if ('sq' in shown && source.kind === 'highlight' && source.squares.length > 1) {
     lines[idx] = lines[idx]
-      .replace(new RegExp(`(?<=[,\\s])${sq}(?![^,\\s])[,\\s]*`, 'gi'), '')
+      .replace(new RegExp(`(?<=[,\\s])${shown.sq}(?![^,\\s])[,\\s]*`, 'gi'), '')
       .replace(/[,\s]+$/, '');
   } else {
     lines.splice(idx, 1);
