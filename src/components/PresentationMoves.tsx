@@ -4,7 +4,10 @@ import {
   splitSanAnnotation,
   type TimelineEvent,
 } from '../lib/timeline';
+import { glideTo } from '../lib/motion';
 import { useSlidingMark } from './useSlidingMark';
+
+const SCROLL_MS = 200;
 
 type PresMove = { i: number; text: string };
 type PresRow = { num: number; white: PresMove | null; black: PresMove | null };
@@ -15,9 +18,9 @@ function scrollEviIntoView(container: HTMLElement, evi: number): void {
   const cRect = container.getBoundingClientRect();
   const eRect = el.getBoundingClientRect();
   if (eRect.top < cRect.top) {
-    container.scrollTop += eRect.top - cRect.top;
+    glideTo(container, { top: container.scrollTop + eRect.top - cRect.top }, SCROLL_MS);
   } else if (eRect.bottom > cRect.bottom) {
-    container.scrollTop += eRect.bottom - cRect.bottom;
+    glideTo(container, { top: container.scrollTop + eRect.bottom - cRect.bottom }, SCROLL_MS);
   }
 }
 

@@ -1,7 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { BoardOrientation } from '../lib/boardOrientation';
-import { EASE, FADE_MS } from '../lib/easing';
-import { fadeIn, motionLevel } from '../lib/motion';
+import { DURATION, EASE, FADE_MS, FADE_OUT_MS } from '../lib/easing';
+import { boxOf, fadeIn, fadeInNew, ghostOut, glideTo, motionLevel } from '../lib/motion';
+import { lineSplice } from '../lib/scriptEdit';
 import { KEYS, keyHint, shortcutOf } from '../lib/palette';
 import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
@@ -27,19 +29,23 @@ const subtitleTextId = 'subtitle-text';
 const ERRORS_COLLAPSED_ROWS = 3;
 const TAB_MS = 200;
 const TAB_SHIFT = 12;
+const JUMP_MS = 200;
 
-export type LineJump = { field: 'script' | 'subtitle'; line: number };
+export type LineJump = { field: 'script' | 'subtitle'; line: number; quick?: boolean };
 
-function revealLine(el: HTMLTextAreaElement, line: number): void {
+function revealLine(el: HTMLTextAreaElement, line: number, duration: number): void {
   const lines = el.value.split('\n');
   const n = Math.min(Math.max(line, 1), lines.length);
   let start = 0;
   for (let i = 0; i < n - 1; i++) start += lines[i].length + 1;
-  el.focus();
+  const held = el.scrollTop;
+  el.focus({ preventScroll: true });
   el.setSelectionRange(start, start + lines[n - 1].length);
-  const row = el.previousElementSibling?.children[n - 1];
-  if (row instanceof HTMLElement) {
-    el.scrollTop = row.offsetTop + row.offsetHeight / 2 - el.clientHeight / 2;
+  el.scrollTop = held;
+  const backdrop = el.previousElementSibling;
+  const row = backdrop?.children[n - 1];
+  if (row instanceof HTMLElement && backdrop instanceof HTMLElement) {
+    glideTo(el, { top: row.offsetTop + row.offsetHeight / 2 - el.clientHeight / 2 }, duration, backdrop);
   }
 }
 
@@ -140,18 +146,18 @@ type SidePanelProps = {
 
 export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
   const { jump, onJump } = p;
+  const shownTab = useRef(p.tab);
   useLayoutEffect(() => {
     if (!jump) return;
     const el = document.getElementById(jump.field === 'script' ? scriptTextId : subtitleTextId);
     if (!(el instanceof HTMLTextAreaElement)) return;
     onJump(null);
-    revealLine(el, jump.line);
+    revealLine(el, jump.line, shownTab.current !== p.tab ? 0 : jump.quick ? DURATION.sm : JUMP_MS);
   }, [jump, onJump, p.tab]);
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const toolsRef = useRef<HTMLDivElement>(null);
-  const shownTab = useRef(p.tab);
   const tabFlight = useRef<{ anim: Animation; from: number } | null>(null);
   useSlidingMark(tabsRef, '[aria-selected="true"]', TAB_MS, true);
   useLayoutEffect(() => {
@@ -388,12 +394,42 @@ const CodeEditor = memo(function CodeEditor({
     if (!(first instanceof HTMLElement) || !(last instanceof HTMLElement)) return;
     const top = first.offsetTop;
     const bottom = last.offsetTop + last.offsetHeight;
-    if (top < field.scrollTop) field.scrollTop = top - first.offsetHeight;
-    else if (bottom > field.scrollTop + field.clientHeight) {
-      field.scrollTop = bottom + last.offsetHeight - field.clientHeight;
+    if (top < field.scrollTop) {
+      glideTo(field, { top: top - first.offsetHeight }, DURATION.sm, backdropRef.current);
+    } else if (bottom > field.scrollTop + field.clientHeight) {
+      glideTo(field, { top: bottom + last.offsetHeight - field.clientHeight }, DURATION.sm, backdropRef.current);
     }
   }, [activeFrom, activeTo]);
   useSlidingMark(backdropRef, activeFrom === activeTo ? '.code-line[data-active]' : null, 150);
+
+  const drawn = useRef<{ lines: readonly string[]; tops: number[] } | null>(null);
+  const typed = useRef(false);
+  useLayoutEffect(() => {
+    const rows = backdropRef.current?.children;
+    const field = textRef.current;
+    if (!rows || !field) return;
+    const was = drawn.current;
+    const tops = Array.from(rows, (row) => (row as HTMLElement).offsetTop);
+    drawn.current = { lines, tops };
+    const byHand = typed.current;
+    typed.current = false;
+    if (!was || was.lines === lines || byHand || motionLevel() !== 'full') return;
+    const cut = lineSplice(was.lines, lines);
+    if (!cut) return;
+    const kept = cut.at + cut.added;
+    const dy = kept < rows.length ? was.tops[cut.at + cut.removed] - tops[kept] : 0;
+    const reach = Math.abs(dy) + field.clientHeight;
+    for (let i = cut.at; i < rows.length; i++) {
+      const at = tops[i] - tops[0] - field.scrollTop;
+      if (at > reach) break;
+      if (at < -reach) continue;
+      if (i >= kept) {
+        if (dy) rows[i].animate({ translate: [`0px ${dy}px`, '0px 0px'] }, { duration: DURATION.sm, easing: EASE.inOut });
+      } else {
+        for (const part of rows[i].children.length ? rows[i].children : [rows[i]]) fadeIn(part, DURATION.sm);
+      }
+    }
+  }, [lines]);
 
   return (
     <div className="code-editor">
@@ -417,7 +453,10 @@ const CodeEditor = memo(function CodeEditor({
         value={text}
         placeholder={placeholder}
         aria-labelledby={labelledBy}
-        onChange={(e) => onText(e.target.value)}
+        onChange={(e) => {
+          typed.current = true;
+          onText(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (shortcutOf(e) !== KEYS.seekLine) return;
           e.preventDefault();
@@ -514,6 +553,14 @@ function SetupPage(p: SidePanelProps) {
   const narrationName = p.narrationPending ?? narration?.name;
   const viewRef = useRef<HTMLDivElement>(null);
   usePill(viewRef);
+  const audioRef = useRef<HTMLDivElement>(null);
+  const audioSeen = useRef<WeakSet<Element> | null>(null);
+  useLayoutEffect(() => {
+    const first = !audioSeen.current;
+    audioSeen.current ??= new WeakSet();
+    const shown = audioRef.current?.querySelectorAll(':scope > span, :scope > .remove-btn') ?? [];
+    fadeInNew(shown, audioSeen.current, !first && motionLevel() !== 'none');
+  }, [narrationName, narration, p.narrationPending]);
   return (
     <>
       <h2 className="sr-only">Setup</h2>
@@ -569,7 +616,7 @@ function SetupPage(p: SidePanelProps) {
       <section className="subtitle-editor" aria-labelledby={narrationLabelId}>
         <div className="subtitle-editor-head">
           <label id={narrationLabelId} htmlFor={narrationFileInputId}>Narration audio</label>
-          <div className="subtitle-actions">
+          <div className="subtitle-actions" ref={audioRef}>
             {narrationName && <span className="subtitle-file truncate">{narrationName}</span>}
             {narration && !p.narrationPending && (
               <span className="narration-duration">{fmtTime(narration.duration, 'always')}</span>
@@ -577,7 +624,7 @@ function SetupPage(p: SidePanelProps) {
             {narration && (
               <button
                 type="button"
-                className="upload-btn"
+                className="upload-btn remove-btn"
                 aria-label="Remove narration audio"
                 onClick={p.onClearNarration}
               >
@@ -622,11 +669,66 @@ function collectErrorRows(p: SidePanelProps): ErrorRow[] {
 }
 
 function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
-  if (rows.length === 0) return null;
+  const bandRef = useRef<HTMLDivElement>(null);
+  const flight = useRef<Animation[]>([]);
+  const any = rows.length > 0;
+  const shown = useRef(any);
+  useLayoutEffect(() => {
+    const had = shown.current;
+    shown.current = any;
+    if (any && !had && bandRef.current && motionLevel() !== 'none') fadeIn(bandRef.current, FADE_OUT_MS);
+  }, [any]);
+  if (!any) return null;
+
+  const toggle = () => {
+    const band = bandRef.current;
+    const button = band?.querySelector('.errors-toggle');
+    const next = !p.errorsExpanded;
+    const level = motionLevel();
+    if (!band || !button || level === 'none') {
+      p.onErrorsExpanded(next);
+      return;
+    }
+    const was = boxOf(band);
+    const buttonWas = boxOf(button);
+    const leaving =
+      next || level !== 'full'
+        ? []
+        : [...band.querySelectorAll('.err-row')]
+            .slice(ERRORS_COLLAPSED_ROWS)
+            .map((el) => ({ node: el.cloneNode(true) as HTMLElement, box: boxOf(el) }))
+            .filter(({ box }) => box.top >= was.top && box.top + box.height <= was.top + was.height);
+    for (const a of flight.current) a.cancel();
+    flight.current = [];
+    flushSync(() => p.onErrorsExpanded(next));
+    const added = next ? [...band.querySelectorAll('.err-row')].slice(ERRORS_COLLAPSED_ROWS) : [];
+    if (level !== 'full') {
+      for (const el of added) fadeIn(el, FADE_MS);
+      return;
+    }
+    const now = boxOf(band);
+    const buttonNow = boxOf(button);
+    const dy = was.top - now.top;
+    const own = buttonWas.top - was.top - (buttonNow.top - now.top);
+    const timing = { duration: DURATION.md, easing: EASE.inOut };
+    const slide = [`0px ${dy}px`, '0px 0px'];
+    const fill = getComputedStyle(band).backgroundColor;
+    flight.current = [
+      band.animate(
+        dy > 0
+          ? { translate: slide, clipPath: [`inset(0px 0px ${dy}px 0px)`, 'inset(0px 0px 0px 0px)'] }
+          : { translate: slide, boxShadow: [`0px ${-dy}px 0px 0px ${fill}`, `0px 0px 0px 0px ${fill}`] },
+        timing,
+      ),
+      button.animate({ translate: [`0px ${own}px`, '0px 0px'] }, timing),
+    ];
+    for (const el of added) fadeIn(el, DURATION.md, 0, 0.5);
+    for (const { node, box } of leaving) ghostOut(node, box, 1);
+  };
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
   return (
-    <div className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`} role="status">
+    <div className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`} role="status" ref={bandRef}>
       {(collapsed ? rows.slice(0, ERRORS_COLLAPSED_ROWS) : rows).map((row, i) => (
         <div key={i} className="err-row">
           {row.jump ? (
@@ -634,7 +736,7 @@ function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
               type="button"
               className="err-line err-jump"
               aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
-              onClick={() => p.onJump(row.jump!)}
+              onClick={(e) => p.onJump({ ...row.jump!, quick: e.detail === 0 })}
             >
               {row.tag}
             </button>
@@ -649,7 +751,7 @@ function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
           type="button"
           className="errors-toggle"
           aria-expanded={p.errorsExpanded}
-          onClick={() => p.onErrorsExpanded(!p.errorsExpanded)}
+          onClick={toggle}
         >
           {collapsed ? `Show ${rows.length - ERRORS_COLLAPSED_ROWS} more` : 'Show fewer'}
         </button>

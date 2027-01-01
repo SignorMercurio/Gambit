@@ -196,6 +196,148 @@ try {
     await probe(`settle();`);
   });
 
+  const write = async (text) => {
+    await probe(`
+      const script = document.querySelector('#script-text');
+      script.focus();
+      script.select();
+    `);
+    await page.send('Input.insertText', { text });
+    await probe(`document.activeElement.blur();`);
+    await frame();
+  };
+  const BAD = Array.from({ length: 6 }, (_, i) => `[00:0${i + 1}] zz${i}`).join('\n');
+
+  await check('the errors band grows from where it stood, and turning back mid-way takes over', async () => {
+    await write(BAD);
+    const before = await probe(`return { band: box('.errors'), row: box('.err-row'), button: box('.errors-toggle') };`);
+    await click('.errors-toggle');
+    const opening = await probe(`
+      hold(0);
+      const start = { band: box('.errors'), row: box('.err-row'), button: box('.errors-toggle') };
+      hold(0.5);
+      const mid = box('.err-row');
+      return { start, mid, rows: document.querySelectorAll('.err-row').length, focused: document.activeElement?.className };
+    `);
+    assert.equal(opening.rows, 6);
+    assert.equal(opening.focused, 'errors-toggle');
+    near(opening.start.band.slice(0, 2), before.band.slice(0, 2), 'the first frame of the band');
+    near(opening.start.row, before.row, 'the first frame of the first error');
+    near(opening.start.button.slice(0, 2), before.button.slice(0, 2), 'the first frame of the toggle');
+    await click('.errors-toggle');
+    const back = await probe(`
+      hold(0);
+      const start = box('.err-row');
+      hold(1);
+      return { start, end: { band: box('.errors'), row: box('.err-row'), button: box('.errors-toggle') } };
+    `);
+    near(back.start, opening.mid, 'the first frame of the way back');
+    near(back.end.band, before.band, 'the band back where it started');
+    near(back.end.row, before.row, 'the first error back where it started');
+    near(back.end.button, before.button, 'the toggle back where it started');
+    await probe(`settle();`);
+
+    await reduceMotion(true);
+    await click('.errors-toggle');
+    const reduced = await probe(`running().forEach((a) => a.pause()); return { moved: moved(), longest: longest() };`);
+    assert.deepEqual(reduced.moved, []);
+    assert.ok(reduced.longest <= 150, `a fade lasts ${reduced.longest}ms`);
+    await reduceMotion(false);
+  });
+
+  await check('an error tag scrolls the editor to its line instead of cutting to it', async () => {
+    const lines = Array.from({ length: 80 }, (_, i) => `# line ${i + 1}`);
+    lines[39] = '[00:01] zz1';
+    await write(lines.join('\n'));
+    await probe(`document.querySelector('#script-text').scrollTop = 0;`);
+    await click('.err-jump');
+    const first = await probe(`return document.querySelector('#script-text').scrollTop;`);
+    await waitFor(page, `document.querySelector('#script-text').scrollTop > 200`, 'the editor to arrive', 3000);
+    await new Promise((r) => setTimeout(r, 300));
+    const rest = await probe(`
+      const text = document.querySelector('#script-text');
+      const row = document.querySelectorAll('.code-backdrop .code-line')[39].getBoundingClientRect();
+      const view = text.getBoundingClientRect();
+      return {
+        top: text.scrollTop,
+        backdrop: text.previousElementSibling.scrollTop,
+        centred: Math.abs(row.top + row.height / 2 - view.top - view.height / 2),
+        focused: document.activeElement === text,
+        selected: text.value.slice(text.selectionStart, text.selectionEnd),
+      };
+    `);
+    assert.ok(first < rest.top / 2, `the first frame is near the start (${first} of ${rest.top})`);
+    assert.equal(rest.backdrop, rest.top, 'the drawn lines scroll with the text');
+    assert.ok(rest.centred <= 2, `the line comes to rest ${rest.centred}px from the middle`);
+    assert.ok(rest.focused);
+    assert.equal(rest.selected, '[00:01] zz1');
+  });
+
+  await check('a line taken out or put back moves the lines under it, and only those', async () => {
+    const boxes = `[...document.querySelector('#script-text').previousElementSibling.children].map((row) => boxOf(row))`;
+    const flight = () => probe(`hold(0); const start = ${boxes}; hold(1); return { start, end: ${boxes} };`);
+    await write('[00:01] e4\n[00:01.5] hl e4\n[00:02] e5\n[00:03] Nf3\n[00:04] Nc6');
+    await click('.panel-tools .upload-btn:not(.undo-btn)');
+    await click('.undo-btn');
+    await probe(`
+      settle();
+      const script = document.querySelector('#script-text');
+      script.focus();
+      script.setSelectionRange(11, 27);
+      document.execCommand('delete');
+      script.blur();
+    `);
+    await frame();
+    const four = await probe(`settle(); return ${boxes};`);
+    assert.equal(four.length, 4);
+    await click('.undo-btn');
+    const put = await flight();
+    assert.equal(put.end.length, 5);
+    near(put.start[0], four[0], 'the line above stays');
+    near(put.start[2], four[1], 'the first frame of the line making room');
+    near(put.start[4], four[3], 'the first frame of the last line');
+    near(put.end[2], four[2], 'the line under the new one at rest');
+    await probe(`settle();`);
+    await click('.undo-btn + .undo-btn');
+    const taken = await flight();
+    assert.equal(taken.end.length, 4);
+    near(taken.start[1], put.end[2], 'the first frame of the line under the gap');
+    near(taken.end[1], four[1], 'the line under the gap closes it');
+    await probe(`settle();`);
+  });
+
+  await check('a notice fades out where it stood', async () => {
+    await write('[00:01] e4');
+    await click('.panel-tools .upload-btn:not(.undo-btn)');
+    await waitFor(page, `!!document.querySelector('.notice-undo')`, 'the notice', 3000);
+    await probe(`settle();`);
+    const shown = await probe(`return box('.notice');`);
+    await click('.notice-undo');
+    const leaving = await probe(`
+      const ghost = document.querySelector('.notice[aria-hidden="true"]');
+      return { live: document.querySelectorAll('.notice:not([aria-hidden])').length, ghost: ghost && boxOf(ghost), moved: moved() };
+    `);
+    assert.equal(leaving.live, 0);
+    near(leaving.ghost, shown, 'the notice on its way out');
+    assert.deepEqual(leaving.moved, []);
+    await waitFor(page, `!document.querySelector('.notice')`, 'the notice to leave the page', 3000);
+    assert.equal(await probe(`return document.querySelector('#script-text').value;`), '[00:01] e4');
+  });
+
+  await check('the timeline zooms from the frame on screen', async () => {
+    const before = await probe(`return box('.timeline-track');`);
+    await click('.zoom-btn:last-child');
+    const zoomed = await probe(`hold(0); const start = box('.timeline-track'); hold(1); return { start, end: box('.timeline-track') };`);
+    near(zoomed.start, before, 'the first frame of the zoomed track');
+    assert.ok(zoomed.end[2] > before[2] * 1.5, 'the track comes to rest wider');
+    await probe(`settle();`);
+    await click('.zoom-btn');
+    const back = await probe(`hold(0); const start = box('.timeline-track'); hold(1); return { start, end: box('.timeline-track') };`);
+    near(back.start, zoomed.end, 'the first frame of the way back');
+    near(back.end, before, 'the track back where it started');
+    await probe(`settle();`);
+  });
+
   await check('a refused save raises a notice that stays until saving works again', async () => {
     const type = async (text) => {
       await probe(`

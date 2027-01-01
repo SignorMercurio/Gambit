@@ -5,6 +5,7 @@ import { load, worldWithEvents, worldFrom } from './support.mjs';
 const { parseScript, parseScriptLine, formatScriptTime } = await load('/src/lib/timeline.ts');
 const {
   EMPTY_HISTORY,
+  lineSplice,
   nextHistory,
   planLineInsert,
   planMoveGesture,
@@ -197,4 +198,16 @@ test('the undo stack keeps the newest hundred texts', async () => {
   assert.equal(h.undo.length, 100);
   assert.equal(h.undo.at(-1), 'v105');
   assert.equal(h.undo[0], 'v6');
+});
+
+test('only lines put in or taken out in one place count as a splice', () => {
+  const lines = ['a', 'b', 'c'];
+  assert.deepEqual(lineSplice(lines, ['a', 'x', 'b', 'c']), { at: 1, added: 1, removed: 0 });
+  assert.deepEqual(lineSplice(lines, ['a', 'b', 'c', 'x', 'y']), { at: 3, added: 2, removed: 0 });
+  assert.deepEqual(lineSplice(lines, ['a', 'c']), { at: 1, added: 0, removed: 1 });
+  assert.deepEqual(lineSplice(lines, ['b', 'c']), { at: 0, added: 0, removed: 1 });
+  assert.deepEqual(lineSplice(['a', 'a'], ['a', 'a', 'a']), { at: 2, added: 1, removed: 0 });
+  assert.equal(lineSplice(lines, ['a', 'x', 'c']), null, 'an edited line is not a splice');
+  assert.equal(lineSplice(lines, ['a', 'x', 'y', 'c']), null, 'a replaced line is not a splice');
+  assert.equal(lineSplice(lines, lines), null);
 });

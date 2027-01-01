@@ -47,6 +47,7 @@ import {
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
 import { DURATION } from './lib/easing';
 import { reflow, type Parts } from './lib/motion';
+import { useGhostExit } from './components/useGhostExit';
 import { THEME_KEY, THEMES, parseTheme, themeAttribute, type Theme } from './lib/theme';
 
 const EXPORT_LABELS: Record<BoardExportState['status'], string> = {
@@ -249,6 +250,10 @@ export default function App() {
   }, [notice]);
   const draftsRefused = useSyncExternalStore(drafts.subscribe, drafts.refused);
   const shownNotice = notice ?? (draftsRefused ? STORAGE_NOTICE : null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const veilRef = useRef<HTMLDivElement>(null);
+  useGhostExit(noticeRef, shownNotice?.id);
+  useGhostExit(veilRef, dropping);
 
   const duration = useMemo(() => {
     return playbackDuration(
@@ -567,7 +572,7 @@ export default function App() {
   const errorCursorRef = useRef(-1);
   const nextError = () => {
     errorCursorRef.current = (errorCursorRef.current + 1) % errorJumps.length;
-    onJump(errorJumps[errorCursorRef.current]);
+    onJump({ ...errorJumps[errorCursorRef.current], quick: true });
   };
 
   const onSeekLine = useCallback(
@@ -802,7 +807,7 @@ export default function App() {
     if (intent?.kind === 'line' && !present) {
       return {
         title: `Go to script line ${intent.line}`,
-        run: () => onJump({ field: 'script', line: intent.line }),
+        run: () => onJump({ field: 'script', line: intent.line, quick: true }),
       };
     }
     return null;
@@ -1002,7 +1007,7 @@ export default function App() {
         }}
       />
       {shownNotice && (
-        <div className="notice" role="status" key={shownNotice.id}>
+        <div className="notice" role="status" key={shownNotice.id} ref={noticeRef}>
           <span className="notice-text">{shownNotice.text}</span>
           {shownNotice.undo && (
             <button type="button" className="notice-undo" onClick={runNoticeUndo}>
@@ -1012,7 +1017,7 @@ export default function App() {
         </div>
       )}
       {dropping && (
-        <div className="drop-veil" aria-hidden="true">
+        <div className="drop-veil" aria-hidden="true" ref={veilRef}>
           <span>Drop a script, .srt subtitles, or narration audio</span>
         </div>
       )}

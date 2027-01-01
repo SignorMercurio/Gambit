@@ -79,6 +79,13 @@ export function fadeIn(el: Element, duration: number, from = 0, hold = 0): Anima
   );
 }
 
+export function fadeInNew(els: Iterable<Element>, seen: WeakSet<Element>, fade: boolean): void {
+  for (const el of els) {
+    if (fade && !seen.has(el)) fadeIn(el, FADE_MS);
+    seen.add(el);
+  }
+}
+
 export function arrive(el: Element, duration: number, from = 0): Animation {
   return from > 0
     ? fadeIn(el, duration * (ARRIVE_SPAN - HALFWAY), from)
@@ -266,4 +273,57 @@ export function slideMark(
   }
   const anim = to.animate(frames, { duration, easing: 'linear', pseudoElement: MARK });
   flights.set(key, { el: to, anim, at });
+}
+
+const glides = new WeakMap<Element, () => void>();
+const GLIDE_STOPS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
+
+export function glideTo(
+  el: HTMLElement,
+  target: { top?: number; left?: number },
+  duration: number,
+  mirror?: HTMLElement | null,
+): void {
+  glides.get(el)?.();
+  const fromTop = el.scrollTop;
+  const fromLeft = el.scrollLeft;
+  const toTop = Math.max(0, Math.min(target.top ?? fromTop, el.scrollHeight - el.clientHeight));
+  const toLeft = Math.max(0, Math.min(target.left ?? fromLeft, el.scrollWidth - el.clientWidth));
+  const put = (top: number, left: number) => {
+    el.scrollTop = top;
+    el.scrollLeft = left;
+    if (mirror) mirror.scrollTop = el.scrollTop;
+  };
+  const far = Math.max(Math.abs(toTop - fromTop), Math.abs(toLeft - fromLeft));
+  if (far < 1) return;
+  if (motionLevel() !== 'full' || !duration) {
+    put(toTop, toLeft);
+    return;
+  }
+  let raf = 0;
+  let start: number | null = null;
+  let lastTop = fromTop;
+  let lastLeft = fromLeft;
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    for (const type of GLIDE_STOPS) el.removeEventListener(type, stop);
+    if (glides.get(el) === stop) glides.delete(el);
+  };
+  const step = (now: number) => {
+    if (Math.abs(el.scrollTop - lastTop) > 2 || Math.abs(el.scrollLeft - lastLeft) > 2) {
+      stop();
+      return;
+    }
+    start ??= now;
+    const p = Math.min(1, (now - start) / duration);
+    const k = ease.inOut(p);
+    put(fromTop + (toTop - fromTop) * k, fromLeft + (toLeft - fromLeft) * k);
+    lastTop = el.scrollTop;
+    lastLeft = el.scrollLeft;
+    if (p < 1) raf = requestAnimationFrame(step);
+    else stop();
+  };
+  for (const type of GLIDE_STOPS) el.addEventListener(type, stop, { passive: true });
+  glides.set(el, stop);
+  raf = requestAnimationFrame(step);
 }

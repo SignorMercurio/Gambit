@@ -244,3 +244,18 @@ export function nextHistory(
     typing: step === 'type',
   };
 }
+
+export function lineSplice(
+  before: readonly string[],
+  after: readonly string[],
+): { at: number; added: number; removed: number } | null {
+  const grown = after.length - before.length;
+  if (grown === 0) return null;
+  const short = Math.min(before.length, after.length);
+  let at = 0;
+  while (at < short && before[at] === after[at]) at++;
+  let tail = 0;
+  while (tail < short - at && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  if (at + tail !== short) return null;
+  return grown > 0 ? { at, added: grown, removed: 0 } : { at, added: 0, removed: -grown };
+}

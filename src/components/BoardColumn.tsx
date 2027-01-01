@@ -20,6 +20,8 @@ import {
 import { textLang } from '../lib/cjk';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
 import { keyHint } from '../lib/palette';
+import { DURATION, EASE, FADE_OUT_MS } from '../lib/easing';
+import { fadeIn, fadeInNew, glideTo, motionLevel } from '../lib/motion';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
 import { markerColors, markerForms, markerLanes, type MarkerKind } from '../lib/tokens';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
@@ -253,7 +255,9 @@ export function BoardColumn(p: BoardColumnProps) {
   const [zoom, setZoom] = useState<TimelineZoom>(1);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const zoomAnchorRef = useRef<{ frac: number; x: number } | null>(null);
+  const zoomAnchorRef = useRef<{ frac: number; x: number; width: number } | null>(null);
+  const zoomFlight = useRef<Animation[]>([]);
+  const ticksSeen = useRef(new WeakSet<Element>());
   const zoomRef = useLatest(zoom);
   const zoomTo = useCallback(
     (next: TimelineZoom, clientX?: number) => {
@@ -266,7 +270,7 @@ export function BoardColumn(p: BoardColumnProps) {
       const x =
         clientX ??
         (playX >= viewBox.left && playX <= viewBox.right ? playX : viewBox.left + viewBox.width / 2);
-      zoomAnchorRef.current = { frac: (x - trackBox.left) / trackBox.width, x };
+      zoomAnchorRef.current = { frac: (x - trackBox.left) / trackBox.width, x, width: trackBox.width };
       if (next === 1) view.scrollLeft = 0;
       setZoom(next);
     },
@@ -277,11 +281,30 @@ export function BoardColumn(p: BoardColumnProps) {
     const track = trackRef.current;
     const anchor = zoomAnchorRef.current;
     zoomAnchorRef.current = null;
+    for (const a of zoomFlight.current) a.cancel();
+    zoomFlight.current = [];
     if (view && track && anchor && zoom > 1) {
       const trackBox = track.getBoundingClientRect();
       view.scrollLeft += trackBox.left + anchor.frac * trackBox.width - anchor.x;
     }
     if (view) syncEdges(view);
+    const level = motionLevel();
+    fadeInNew(track?.querySelectorAll('.timeline-tick') ?? [], ticksSeen.current, !!anchor && level !== 'none');
+    if (!view || !track || !anchor || level !== 'full') return;
+    const box = track.getBoundingClientRect();
+    const origin = anchor.frac * box.width;
+    const timing = { duration: DURATION.sm, easing: EASE.inOut };
+    zoomFlight.current = [
+      track.animate(
+        {
+          translate: [`${anchor.x - box.left - origin}px 0px`, '0px 0px'],
+          scale: [`${anchor.width / box.width} 1`, '1 1'],
+          transformOrigin: [`${origin}px 0px`, `${origin}px 0px`],
+        },
+        timing,
+      ),
+      view.animate({ clipPath: ['inset(-24px 0px)', 'inset(-24px 0px)'] }, timing),
+    ];
   }, [zoom]);
   const lastFrameRef = useRef({ time, playing: p.playing });
   useLayoutEffect(() => {
@@ -299,7 +322,7 @@ export function BoardColumn(p: BoardColumnProps) {
       p.playing,
       started ? undefined : xOf(last.time),
     );
-    if (next !== null) view.scrollLeft = next;
+    if (next !== null) glideTo(view, { left: next }, DURATION.md);
   });
   useEffect(() => {
     const view = viewRef.current;
@@ -427,6 +450,17 @@ export function BoardColumn(p: BoardColumnProps) {
 
   const playState: PlayState = p.playing ? 'pause' : time >= duration ? 'replay' : 'play';
   const playLabel = PLAY_LABELS[playState];
+  const playRef = useRef<HTMLButtonElement>(null);
+  const shownPlay = useRef(playState);
+  useLayoutEffect(() => {
+    if (shownPlay.current === playState) return;
+    shownPlay.current = playState;
+    const glyph = playRef.current?.firstElementChild;
+    const level = motionLevel();
+    if (!glyph || level === 'none') return;
+    fadeIn(glyph, FADE_OUT_MS);
+    if (level === 'full') glyph.animate({ scale: [0.8, 1] }, { duration: FADE_OUT_MS, easing: EASE.out });
+  }, [playState]);
   const currentTimeText = fmtTime(time, 'always');
   const durationText = fmtTime(duration, 'always');
   const timeRangeText = `${currentTimeText} of ${durationText}`;
@@ -534,6 +568,7 @@ export function BoardColumn(p: BoardColumnProps) {
         <button
           type="button"
           className="play-btn"
+          ref={playRef}
           onClick={p.onPauseToggle}
           aria-label={`${playLabel} (space)`}
           title={`${playLabel}${keyHint('play')}`}
