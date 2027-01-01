@@ -18,6 +18,7 @@ import { useNarration } from './components/useNarration';
 import {
   EMPTY_HISTORY,
   nextHistory,
+  eraseAnnotation,
   planLineInsert,
   planMoveGesture,
   type HistoryStep,
@@ -509,8 +510,13 @@ export default function App() {
     if (!playingRef.current) clock.set(landBetween(plan.t, plan.nextT));
   };
 
-  const recordGestureLine = (body: string, time: number) => {
+  const recordGestureLine = (body: string, time: number, shownT?: number) => {
     if (gestureIsStale()) return;
+    const erased = shownT == null ? null : eraseAnnotation(events, scriptText, shownT, body);
+    if (erased != null) {
+      applyScript(erased, 'push');
+      return;
+    }
     applyEditPlan(planLineInsert(events, scriptText, time, body));
   };
 

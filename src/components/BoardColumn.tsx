@@ -216,7 +216,7 @@ type BoardColumnProps = {
   onSpeed: (speed: number) => void;
   moveSoundOn: boolean;
   onToggleMoveSound: () => void;
-  onGestureLine: (body: string, time: number) => void;
+  onGestureLine: (body: string, time: number, shownT?: number) => void;
   onMoveGesture: (from: string, to: string, time: number, chessState: GameState) => void;
   onMoveRejected: (from: string, time: number, chessState: GameState) => void;
   presentControls: ReactNode;
@@ -548,8 +548,16 @@ export function BoardColumn(p: BoardColumnProps) {
             chessState={world.chessState}
             onMoveRejected={(from) => p.onMoveRejected(from, time, world.chessState)}
             onMoveGesture={(from, to) => p.onMoveGesture(from, to, time, world.chessState)}
-            onArrowGesture={(from, to) => p.onGestureLine(`${from}->${to}`, time)}
-            onHighlightGesture={(sq) => p.onGestureLine(`hl ${sq}`, time)}
+            onArrowGesture={(from, to) =>
+              p.onGestureLine(
+                `${from}->${to}`,
+                time,
+                world.arrows.find((a) => a.from === from && a.to === to)?.t,
+              )
+            }
+            onHighlightGesture={(sq) =>
+              p.onGestureLine(`hl ${sq}`, time, world.highlights.find((h) => h.sq === sq)?.t)
+            }
           />
 
           <div

@@ -1,6 +1,7 @@
 import {
   formatScriptTime,
   lastEventIndexAt,
+  parseScript,
   parseScriptLine,
   rewriteScriptLineTime,
   type ParsedEvent,
@@ -135,6 +136,37 @@ export function planLineInsert(
     t,
     nextT: bound?.t,
   };
+}
+
+export function eraseAnnotation(
+  events: TimelineEvent[],
+  scriptText: string,
+  shownT: number,
+  body: string,
+): string | null {
+  const target = parseScript(`${formatScriptTime(0)} ${body}`)[0];
+  if (!target || 'error' in target) return null;
+  const sq = target.kind === 'highlight' ? target.squares[0] : null;
+  const shown = events.filter((e): e is ParsedEvent => {
+    if ('error' in e || e.t !== shownT) return false;
+    if (e.kind === 'highlight') return sq != null && e.squares.includes(sq);
+    return (
+      e.kind === 'arrow' && target.kind === 'arrow' && e.from === target.from && e.to === target.to
+    );
+  });
+  const source = shown[shown.length - 1];
+  if (!source) return null;
+  const lines = scriptText.split('\n');
+  const idx = source.line - 1;
+  if (idx < 0 || idx >= lines.length) return null;
+  if (source.kind === 'highlight' && source.squares.length > 1) {
+    lines[idx] = lines[idx]
+      .replace(new RegExp(`(?<=[,\\s])${sq}(?![^,\\s])[,\\s]*`, 'gi'), '')
+      .replace(/[,\s]+$/, '');
+  } else {
+    lines.splice(idx, 1);
+  }
+  return lines.join('\n');
 }
 
 export function planMoveGesture(

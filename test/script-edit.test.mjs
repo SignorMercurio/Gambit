@@ -5,6 +5,7 @@ import { load, worldWithEvents, worldFrom } from './support.mjs';
 const { parseScript, parseScriptLine, formatScriptTime } = await load('/src/lib/timeline.ts');
 const {
   EMPTY_HISTORY,
+  eraseAnnotation,
   lineSplice,
   nextHistory,
   planLineInsert,
@@ -159,6 +160,22 @@ test('planners never emit a timestamp the parser rejects', async () => {
     MAX_SCRIPT_TIMESTAMP_SECONDS,
     'defensive timestamp formatting stays inside the authored ceiling',
   );
+});
+
+const erase = (text, shownT, body) => eraseAnnotation(parseScript(text), text, shownT, body);
+
+test('repeating an annotation gesture removes the line that drew it', async () => {
+  const text = '[00:01.0] e4\n[00:01.5] hl e4\n[00:02.0] e2->e4\n[00:03.0] e5';
+  assert.equal(erase(text, 1.5, 'hl e4'), '[00:01.0] e4\n[00:02.0] e2->e4\n[00:03.0] e5');
+  assert.equal(erase(text, 2, 'e2->e4'), '[00:01.0] e4\n[00:01.5] hl e4\n[00:03.0] e5');
+  assert.equal(erase(text, 2, 'e4->e2'), null, 'the opposite arrow is a different arrow');
+  assert.equal(erase(text, 1.5, 'hl d4'), null);
+});
+
+test('erasing one square of a shared highlight line keeps the others', async () => {
+  assert.equal(erase('[00:01.0] hl e4, D5 e4 pin', 1, 'hl e4'), '[00:01.0] hl D5 pin');
+  assert.equal(erase('[00:01.0] hl d5 e4', 1, 'hl e4'), '[00:01.0] hl d5');
+  assert.equal(erase('[00:01.0] e2->e4 pin', 1, 'e2->e4'), '');
 });
 
 const history = (undo = [], redo = [], typing = false) => ({ undo, redo, typing });
