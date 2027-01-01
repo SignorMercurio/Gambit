@@ -625,7 +625,7 @@ export default function App() {
     onClick: exportBoard,
     disabled: exporting,
     'aria-label': `Export current board as a ${BOARD_EXPORT_SIZE} by ${BOARD_EXPORT_SIZE} PNG`,
-    title: boardExportError ?? `Export current board as PNG${keyHint('exportPng')}`,
+    'data-tip': boardExportError ?? `Export current board as PNG${keyHint('exportPng')}`,
   };
 
   useEffect(() => () => {
@@ -859,10 +859,10 @@ export default function App() {
                 className="theme-btn"
                 aria-pressed={theme === t}
                 aria-label={`${THEME_LABELS[t]} theme`}
+                data-tip={`${THEME_LABELS[t]} theme`}
                 onClick={() => setTheme(t)}
               >
                 {THEME_ICONS[t]}
-                <span className="theme-label">{THEME_LABELS[t]}</span>
               </button>
             ))}
           </div>
@@ -883,7 +883,7 @@ export default function App() {
             ref={presentBtnRef}
             onClick={(e) => togglePresent(true, e.detail > 0)}
             aria-label="Enter present mode"
-            title={`Present${keyHint('present')}`}
+            data-tip={`Present${keyHint('present')}`}
           >
             Present
           </button>
@@ -927,8 +927,8 @@ export default function App() {
                   className="present-toggle"
                   aria-pressed={presentPgn}
                   onClick={togglePresentPgn}
-                  aria-label="Toggle move list"
-                  title="Move list"
+                  aria-label="Move list"
+                  data-tip="Move list"
                 >
                   Moves
                 </button>
@@ -937,7 +937,7 @@ export default function App() {
                   className="present-toggle"
                   onClick={(e) => togglePresent(false, e.detail > 0)}
                   aria-label="Exit present mode (Escape)"
-                  title="Exit present mode (Esc)"
+                  data-tip="Exit present mode (Esc)"
                 >
                   Exit
                 </button>

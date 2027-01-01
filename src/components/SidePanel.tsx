@@ -239,7 +239,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
               type="button"
               className="upload-btn undo-btn"
               aria-label="Undo last edit"
-              title={`Undo${keyHint('undo')}`}
+              data-tip={`Undo${keyHint('undo')}`}
               disabled={!p.canUndo}
               onClick={p.onUndo}
             >
@@ -249,7 +249,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
               type="button"
               className="upload-btn undo-btn"
               aria-label="Redo last undone edit"
-              title={`Redo${keyHint('redo')}`}
+              data-tip={`Redo${keyHint('redo')}`}
               disabled={!p.canRedo}
               onClick={p.onRedo}
             >
@@ -470,7 +470,7 @@ const CodeEditor = memo(function CodeEditor({
       <div
         className="code-gutter"
         aria-hidden="true"
-        title={`Seek to this line${keyHint('seekLine')}`}
+        data-tip={`Seek to this line${keyHint('seekLine')}`}
         onWheel={(e) => {
           if (textRef.current) textRef.current.scrollTop += e.deltaY;
         }}

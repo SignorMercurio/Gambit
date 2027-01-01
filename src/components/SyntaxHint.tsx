@@ -36,8 +36,7 @@ function SyntaxHint() {
                 type="button"
                 key={t.name}
                 className="syntax-token"
-                data-detail={t.detail}
-                aria-description={t.detail}
+                data-tip={t.detail}
               >
                 {t.name}
               </button>

@@ -361,6 +361,69 @@ try {
     await waitFor(page, `!document.querySelector('.notice')`, 'the storage notice to clear', 3000);
     assert.ok(await probe(`return localStorage.getItem('${DRAFT_KEYS.script}').endsWith('# kept');`), 'the next save landed');
   });
+  await check('one tooltip names what the pointer or the keyboard is on, inside the viewport', async () => {
+    const moveTo = async (selector) => {
+      const [left, top, width, height] = await probe(`return box(${JSON.stringify(selector)});`);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: left + width / 2, y: top + height / 2 });
+      await frame();
+    };
+    const shown = () =>
+      probe(`
+        const tip = document.querySelector('.tooltip:popover-open');
+        const owner = document.querySelector('[aria-describedby="tooltip"]');
+        return tip && { text: tip.textContent, box: boxOf(tip), owner: owner && boxOf(owner), count: document.querySelectorAll('.tooltip').length };
+      `);
+    await moveTo('.present-btn:not(.present-btn--quiet)');
+    assert.equal(await shown(), null, 'the first tooltip waits');
+    await waitFor(page, `!!document.querySelector('.tooltip:popover-open')`, 'the tooltip', 2000);
+    const first = await shown();
+    assert.match(first.text, /^Present \(/);
+    assert.equal(first.count, 1);
+    assert.ok(first.box[1] >= first.owner[1] + first.owner[3], 'it sits under its trigger, not over it');
+    assert.ok(first.box[0] >= 0 && first.box[0] + first.box[2] <= 1440, 'it stays inside the viewport at the right edge');
+
+    await moveTo('.play-btn');
+    const next = await shown();
+    assert.match(next?.text ?? '', /^(Play|Pause) \(/, 'a neighbour shows at once');
+    assert.ok(next.box[0] >= 0, 'it stays inside the viewport at the left edge');
+
+    await probe(`document.querySelector('.play-btn').style.cssText = 'position: fixed; bottom: 8px; left: 16px; width: 64px; z-index: 99';`);
+    await moveTo('.present-btn:not(.present-btn--quiet)');
+    await moveTo('.play-btn');
+    const low = await shown();
+    assert.ok(low.box[1] + low.box[3] <= low.owner[1], 'with no room below, it flips above');
+    await probe(`document.querySelector('.play-btn').style.cssText = '';`);
+
+    await press('Escape');
+    assert.equal(await shown(), null, 'Escape puts it away');
+    assert.equal(await probe(`return document.querySelectorAll('[aria-describedby="tooltip"], [data-tip-open]').length;`), 0);
+
+    await probe(`document.querySelector('.syntax-token').focus({ focusVisible: true });`);
+    await waitFor(page, `!!document.querySelector('.tooltip:popover-open')`, 'the tooltip of a focused chip', 2000);
+    assert.ok(
+      await probe(`return document.activeElement.getAttribute('aria-describedby') === 'tooltip' && document.querySelector('.tooltip').textContent === document.activeElement.dataset.tip;`),
+      'keyboard focus shows the same tooltip, and it describes the chip',
+    );
+    await probe(`document.activeElement.blur();`);
+    assert.equal(await shown(), null, 'it goes when the focus does');
+
+    await probe(`
+      const pins = [...document.querySelectorAll('.marker')];
+      window.pin = pins[Math.floor(pins.length / 2)];
+    `);
+    const [left, top, width, height] = await probe(`return boxOf(window.pin);`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: left + width / 2, y: top + height / 2 });
+    await waitFor(page, `!!document.querySelector('.tooltip:popover-open')`, 'the marker tooltip', 2000);
+    assert.ok(
+      await probe(`return document.querySelector('.marker[data-aim]') === document.querySelector('.marker[data-tip-open]');`),
+      'the marker the click would seek to is the one the tooltip names',
+    );
+
+    await click('.cmd-btn');
+    await probe(`settle();`);
+    assert.equal(await shown(), null, 'a press puts it away');
+  });
+
   await (async () => {
     const script = ['[00:01] e4', '[00:02] e5', '[00:03] Nf3!!', '[00:03.5] Nc6', '[00:06] Bb5'].join('\n');
     await page.send('Page.enable');

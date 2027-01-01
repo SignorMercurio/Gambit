@@ -46,7 +46,7 @@ test('the syntax hint names every kind exactly once', async () => {
 });
 
 test('every name in the syntax hint explains itself from the catalogue', async () => {
-  const titles = [...renderToStaticMarkup(SYNTAX_HINT).matchAll(/<button[^>]*\bdata-detail="([^"]*)"/g)]
+  const titles = [...renderToStaticMarkup(SYNTAX_HINT).matchAll(/<button[^>]*\bdata-tip="([^"]*)"/g)]
     .map((m) => decodeEntities(m[1]));
   assert.equal(titles.length, COMMANDS.length, 'one explained name per catalogued command');
   for (const c of COMMANDS) {

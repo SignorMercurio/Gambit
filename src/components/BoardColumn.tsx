@@ -24,6 +24,7 @@ import { DURATION, EASE, FADE_OUT_MS } from '../lib/easing';
 import { fadeIn, fadeInNew, glideTo, motionLevel } from '../lib/motion';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
 import { markerColors, markerForms, markerLanes, type MarkerKind } from '../lib/tokens';
+import { pointTip } from '../lib/tooltip';
 import { worldFrameAtTime, type WorldBuild } from '../lib/world';
 
 type PlayState = 'play' | 'pause' | 'replay';
@@ -178,7 +179,7 @@ const TimeReadout = memo(function TimeReadout({
           ref={buttonRef}
           type="button"
           className={`t-now${rejected ? ' chip-rejected' : ''}`}
-          title="Edit to seek"
+          data-tip="Edit to seek"
           aria-label={`Current time ${nowText} of ${totText}. Edit to seek.`}
           onAnimationEnd={() => setRejected(false)}
           onClick={() => {
@@ -385,7 +386,7 @@ export function BoardColumn(p: BoardColumnProps) {
           ref={speedRef}
           role="group"
           aria-label="Playback speed"
-          title={`Slower${keyHint('slower')} · Faster${keyHint('faster')}`}
+          data-tip={`Slower${keyHint('slower')} · Faster${keyHint('faster')}`}
         >
           {SPEEDS.map((s) => (
             <button
@@ -404,8 +405,8 @@ export function BoardColumn(p: BoardColumnProps) {
           type="button"
           className="mute-btn"
           aria-pressed={moveSoundOn}
-          aria-label="Move SFX"
-          title={`Move sound${keyHint('sound')}`}
+          aria-label="Move sound"
+          data-tip={`Move sound${keyHint('sound')}`}
           onClick={onToggleMoveSound}
         >
           SFX
@@ -415,6 +416,7 @@ export function BoardColumn(p: BoardColumnProps) {
             type="button"
             className="zoom-btn"
             aria-label="Zoom timeline out"
+            data-tip="Zoom out"
             disabled={zoomIndex === 0}
             onClick={() => zoomTo(TIMELINE_ZOOMS[zoomIndex - 1])}
           >
@@ -429,7 +431,7 @@ export function BoardColumn(p: BoardColumnProps) {
             value={zoomIndex}
             aria-label="Timeline zoom"
             aria-valuetext={`${zoom}×`}
-            title={`Timeline zoom ${zoom}× (Ctrl/⌘+scroll on the ruler)`}
+            data-tip={`Timeline zoom ${zoom}× (Ctrl/⌘+scroll on the ruler)`}
             style={{ '--zoom-at': zoomIndex / ZOOM_MAX_INDEX } as CSSProperties}
             onChange={(e) => zoomTo(TIMELINE_ZOOMS[Number(e.target.value)])}
           />
@@ -437,6 +439,7 @@ export function BoardColumn(p: BoardColumnProps) {
             type="button"
             className="zoom-btn"
             aria-label="Zoom timeline in"
+            data-tip="Zoom in"
             disabled={zoomIndex === ZOOM_MAX_INDEX}
             onClick={() => zoomTo(TIMELINE_ZOOMS[zoomIndex + 1])}
           >
@@ -475,6 +478,7 @@ export function BoardColumn(p: BoardColumnProps) {
       aimRef.current?.removeAttribute('data-aim');
       pin?.setAttribute('data-aim', '');
       aimRef.current = pin;
+      pointTip(pin);
     };
     const pinAt = (ev: React.PointerEvent | React.MouseEvent) => {
       const pin = (ev.target as Element).closest<HTMLElement>('.marker');
@@ -483,6 +487,7 @@ export function BoardColumn(p: BoardColumnProps) {
     return (
       <div
         className="timeline-pins"
+        data-tip-aimed=""
         role="toolbar"
         aria-orientation="horizontal"
         aria-label="Event markers"
@@ -510,7 +515,7 @@ export function BoardColumn(p: BoardColumnProps) {
               data-form={markerForms[kind]}
               data-lane={markerLanes[kind]}
               data-t={e.t}
-              title={isErr ? `L${e.line} ${e.raw} — script error` : e.raw}
+              data-tip={isErr ? `L${e.line} ${e.raw} — script error` : e.raw}
               aria-label={
                 isErr
                   ? `Seek to ${fmtTime(e.t, 'auto')}: script error, line ${e.line}: ${e.raw}`
@@ -580,7 +585,7 @@ export function BoardColumn(p: BoardColumnProps) {
           ref={playRef}
           onClick={p.onPauseToggle}
           aria-label={`${playLabel} (space)`}
-          title={`${playLabel}${keyHint('play')}`}
+          data-tip={`${playLabel}${keyHint('play')}`}
         >
           {PLAY_GLYPHS[playState]}
         </button>
@@ -589,7 +594,7 @@ export function BoardColumn(p: BoardColumnProps) {
           className="ctrl-btn"
           onClick={() => clock.set(0)}
           aria-label="Rewind to start"
-          title={`Rewind to start${keyHint('rewind')}`}
+          data-tip={`Rewind to start${keyHint('rewind')}`}
         >
           {REWIND_GLYPH}
         </button>

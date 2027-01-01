@@ -142,3 +142,26 @@ test('the whole app renders inside the error boundary', () => {
   visit(sources.get('main.tsx'), false);
   assert.ok(guarded, 'main.tsx mounts <App /> under <ErrorBoundary>, so a render error is not a blank page');
 });
+
+test('a hint is a data-tip the one tooltip shows, never a native title', () => {
+  let tips = 0;
+  for (const [path, source] of sources) {
+    const visit = (node) => {
+      if (ts.isJsxAttribute(node)) {
+        const name = node.name.getText(source);
+        assert.notEqual(name, 'title', `${path} sets a native title, which keyboard focus and touch never show`);
+        if (name === 'data-tip') tips++;
+      }
+      if (ts.isObjectLiteralExpression(node)) {
+        const keys = node.properties.map((prop) => prop.name?.getText(source).replace(/['"]/g, ''));
+        if (keys.includes('aria-label')) {
+          assert.ok(!keys.includes('title'), `${path} spreads a native title onto an element`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  assert.ok(tips >= 10, 'the walk finds the hints');
+  assert.deepEqual(usersOf('installTooltips'), ['main.tsx'], 'the tooltip is installed once, for the whole page');
+});

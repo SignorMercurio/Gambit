@@ -2,10 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { titleCutText } from './lib/truncation';
+import { installTooltips } from './lib/tooltip';
 import './styles.css';
 
-document.addEventListener('pointerover', titleCutText);
+installTooltips();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -83,7 +83,7 @@ test('Undo and Redo hold their place, disabled until there is something to step 
   const live = render({ canUndo: true, canRedo: true });
   assert.doesNotMatch(historyButton(live, 'Undo last edit'), /disabled/);
   assert.doesNotMatch(historyButton(live, 'Redo last undone edit'), /disabled/);
-  assert.match(historyButton(live, 'Undo last edit'), /title="Undo \([^)]*Z\)"/, 'the tooltip names the shortcut');
+  assert.match(historyButton(live, 'Undo last edit'), /data-tip="Undo \([^)]*Z\)"/, 'the tooltip names the shortcut');
 });
 
 test('an empty script and empty subtitles show an example instead of a blank field', async () => {
