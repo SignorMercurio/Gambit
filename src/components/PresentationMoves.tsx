@@ -5,6 +5,7 @@ import {
   type TimelineEvent,
 } from '../lib/timeline';
 import { glideTo } from '../lib/motion';
+import { ScrollArea } from './ScrollArea';
 import { useSlidingMark } from './useSlidingMark';
 
 const SCROLL_MS = 200;
@@ -91,19 +92,21 @@ export const PresentationMoves = memo(function PresentationMoves({
 
   return (
     <aside className="present-moves" aria-label="Moves">
-      <div className="present-moves-scroll" ref={listRef}>
-        {rows.map((r, ri) => (
-          <div key={ri} className="present-row">
-            <span className="present-num">{r.num}.</span>
-            <span className={moveClass(r.white)} data-evi={r.white?.i}>
-              {r.white ? r.white.text : '…'}
-            </span>
-            <span className={moveClass(r.black)} data-evi={r.black?.i}>
-              {r.black ? r.black.text : ''}
-            </span>
-          </div>
-        ))}
-      </div>
+      <ScrollArea className="present-moves-body" view={listRef}>
+        <div className="present-moves-scroll scroll-view" ref={listRef}>
+          {rows.map((r, ri) => (
+            <div key={ri} className="present-row">
+              <span className="present-num">{r.num}.</span>
+              <span className={moveClass(r.white)} data-evi={r.white?.i}>
+                {r.white ? r.white.text : '…'}
+              </span>
+              <span className={moveClass(r.black)} data-evi={r.black?.i}>
+                {r.black ? r.black.text : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
     </aside>
   );
 });

@@ -6,6 +6,8 @@ import { boxOf, fadeIn, fadeInNew, ghostOut, glideTo, motionLevel } from '../lib
 import { lineSplice } from '../lib/scriptEdit';
 import { KEYS, keyHint, shortcutOf } from '../lib/palette';
 import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
+import type { ScrollMark } from '../lib/scrollBars';
+import { ScrollArea } from './ScrollArea';
 import { SYNTAX_HINT } from './SyntaxHint';
 import type { NarrationTrack } from './useNarration';
 import { usePill, useSlidingMark } from './useSlidingMark';
@@ -33,6 +35,19 @@ const JUMP_MS = 200;
 
 export type LineJump = { field: 'script' | 'subtitle'; line: number; quick?: boolean };
 
+function rowCentre(el: HTMLTextAreaElement, index: number): number | null {
+  const row = el.previousElementSibling?.children[index];
+  return row instanceof HTMLElement ? row.offsetTop + row.offsetHeight / 2 : null;
+}
+
+function centreRow(el: HTMLTextAreaElement, index: number, duration: number): void {
+  const at = rowCentre(el, index);
+  const backdrop = el.previousElementSibling;
+  if (at !== null && backdrop instanceof HTMLElement) {
+    glideTo(el, { top: at - el.clientHeight / 2 }, duration, backdrop);
+  }
+}
+
 function revealLine(el: HTMLTextAreaElement, line: number, duration: number): void {
   const lines = el.value.split('\n');
   const n = Math.min(Math.max(line, 1), lines.length);
@@ -42,11 +57,7 @@ function revealLine(el: HTMLTextAreaElement, line: number, duration: number): vo
   el.focus({ preventScroll: true });
   el.setSelectionRange(start, start + lines[n - 1].length);
   el.scrollTop = held;
-  const backdrop = el.previousElementSibling;
-  const row = backdrop?.children[n - 1];
-  if (row instanceof HTMLElement && backdrop instanceof HTMLElement) {
-    glideTo(el, { top: row.offsetTop + row.offsetHeight / 2 - el.clientHeight / 2 }, duration, backdrop);
-  }
+  centreRow(el, n - 1, duration);
 }
 
 function takeSelectedFile(e: ChangeEvent<HTMLInputElement>): File | null {
@@ -431,9 +442,22 @@ const CodeEditor = memo(function CodeEditor({
     }
   }, [lines]);
 
+  const marks = useMemo(() => {
+    const mark = (i: number, tone: ScrollMark['tone'], tag: string): ScrollMark => ({
+      tone,
+      tag: `${tag} · line ${i + 1}`,
+      text: lines[i].trim(),
+      at: () => (textRef.current ? rowCentre(textRef.current, i) : null),
+      pick: () => textRef.current && centreRow(textRef.current, i, JUMP_MS),
+    });
+    const found = kinds.flatMap((kind, i) => (kind === 'err' ? [mark(i, 'error', 'Error')] : []));
+    if (activeFrom >= 1 && activeFrom <= lines.length) found.push(mark(activeFrom - 1, 'now', 'Playhead'));
+    return found;
+  }, [lines, kinds, activeFrom]);
+
   return (
-    <div className="code-editor">
-      <div className="code-backdrop" ref={backdropRef} aria-hidden="true">
+    <ScrollArea className="code-editor" view={textRef} marks={marks}>
+      <div className="code-backdrop scroll-view" ref={backdropRef} aria-hidden="true">
         {lines.map((line, i) => (
           <CodeLine
             key={i}
@@ -448,7 +472,7 @@ const CodeEditor = memo(function CodeEditor({
       <textarea
         id={id}
         ref={textRef}
-        className="code-textarea"
+        className="code-textarea scroll-view"
         spellCheck={false}
         value={text}
         placeholder={placeholder}
@@ -487,7 +511,7 @@ const CodeEditor = memo(function CodeEditor({
           }
         }}
       />
-    </div>
+    </ScrollArea>
   );
 });
 
@@ -670,6 +694,7 @@ function collectErrorRows(p: SidePanelProps): ErrorRow[] {
 
 function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
   const bandRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const flight = useRef<Animation[]>([]);
   const any = rows.length > 0;
   const shown = useRef(any);
@@ -728,34 +753,41 @@ function ErrorsBand({ rows, ...p }: SidePanelProps & { rows: ErrorRow[] }) {
 
   const collapsed = !p.errorsExpanded && rows.length > ERRORS_COLLAPSED_ROWS;
   return (
-    <div className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`} role="status" ref={bandRef}>
-      {(collapsed ? rows.slice(0, ERRORS_COLLAPSED_ROWS) : rows).map((row, i) => (
-        <div key={i} className="err-row">
-          {row.jump ? (
-            <button
-              type="button"
-              className="err-line err-jump"
-              aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
-              onClick={(e) => p.onJump({ ...row.jump!, quick: e.detail === 0 })}
-            >
-              {row.tag}
-            </button>
-          ) : (
-            <span className="err-line">{row.tag}</span>
-          )}
-          <span id={row.id}>{row.text}</span>
-        </div>
-      ))}
-      {rows.length > ERRORS_COLLAPSED_ROWS && (
-        <button
-          type="button"
-          className="errors-toggle"
-          aria-expanded={p.errorsExpanded}
-          onClick={toggle}
-        >
-          {collapsed ? `Show ${rows.length - ERRORS_COLLAPSED_ROWS} more` : 'Show fewer'}
-        </button>
-      )}
-    </div>
+    <ScrollArea
+      className={`errors${p.errorsExpanded ? ' errors--expanded' : ''}`}
+      role="status"
+      ref={bandRef}
+      view={listRef}
+    >
+      <div className="errors-view scroll-view" ref={listRef}>
+        {(collapsed ? rows.slice(0, ERRORS_COLLAPSED_ROWS) : rows).map((row, i) => (
+          <div key={i} className="err-row">
+            {row.jump ? (
+              <button
+                type="button"
+                className="err-line err-jump"
+                aria-label={`Go to ${row.jump.field} line ${row.jump.line}`}
+                onClick={(e) => p.onJump({ ...row.jump!, quick: e.detail === 0 })}
+              >
+                {row.tag}
+              </button>
+            ) : (
+              <span className="err-line">{row.tag}</span>
+            )}
+            <span id={row.id}>{row.text}</span>
+          </div>
+        ))}
+        {rows.length > ERRORS_COLLAPSED_ROWS && (
+          <button
+            type="button"
+            className="errors-toggle"
+            aria-expanded={p.errorsExpanded}
+            onClick={toggle}
+          >
+            {collapsed ? `Show ${rows.length - ERRORS_COLLAPSED_ROWS} more` : 'Show fewer'}
+          </button>
+        )}
+      </div>
+    </ScrollArea>
   );
 }

@@ -245,6 +245,50 @@ try {
     await reduceMotion(false);
   });
 
+  await check('the editor bar takes no width, follows the system setting, and marks the error line', async () => {
+    const lines = Array.from({ length: 80 }, (_, i) => `# line ${i + 1}`);
+    lines[39] = '[00:01] zz1';
+    await write(lines.join('\n'));
+    await waitFor(page, `!!document.querySelector('.code-editor .scrollbar-mark')`, 'the error mark');
+    const read = `
+      const text = document.querySelector('#script-text');
+      const bar = document.querySelector('.code-editor .scrollbar');
+      const thumb = bar.querySelector('.scrollbar-thumb');
+      const mark = bar.querySelector('.scrollbar-mark').getBoundingClientRect();
+      const rail = bar.getBoundingClientRect();
+      return {
+        system: document.documentElement.dataset.scrollbars,
+        lost: text.offsetWidth - text.clientWidth,
+        backdrop: text.previousElementSibling.clientWidth - text.clientWidth,
+        shown: getComputedStyle(thumb).opacity,
+        share: thumb.offsetHeight / (rail.height - 6),
+        mark: (mark.top + mark.height / 2 - rail.top) / rail.height,
+      };
+    `;
+    const hidden = () =>
+      waitFor(
+        page,
+        `getComputedStyle(document.querySelector('.code-editor .scrollbar-thumb')).opacity === '0'`,
+        'the bar to fade out',
+        3000,
+      );
+    await hidden();
+    const rest = await probe(read);
+    assert.equal(rest.system, 'overlay', 'the test browser draws overlay bars');
+    assert.equal(rest.lost, 0, 'the editor gives no width to a bar');
+    assert.equal(rest.backdrop, 0, 'the drawn lines wrap where the text does');
+    assert.ok(Math.abs(rest.mark - 39.5 / 80) < 0.02, `the mark sits at its line (${rest.mark})`);
+    await probe(`document.querySelector('#script-text').scrollTop = 300;`);
+    await frame();
+    const moving = await probe(read);
+    assert.equal(moving.shown, '1', 'the bar shows while the position changes');
+    assert.ok(moving.share <= 0.4 && moving.share > 0, `the thumb is at most 40% of its track (${moving.share})`);
+    await hidden();
+    await probe(`document.documentElement.dataset.scrollbars = 'classic'; document.querySelector('#script-text').scrollTop = 0;`);
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.equal((await probe(read)).shown, '1', 'a classic bar stays shown');
+  });
+
   await check('an error tag scrolls the editor to its line instead of cutting to it', async () => {
     const lines = Array.from({ length: 80 }, (_, i) => `# line ${i + 1}`);
     lines[39] = '[00:01] zz1';

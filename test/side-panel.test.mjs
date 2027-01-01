@@ -161,12 +161,12 @@ test('the subtitle editor is the same numbered editor, marking the cue on screen
   );
   assert.equal(
     (html.match(/<textarea/g) ?? []).length,
-    (html.match(/class="code-textarea"/g) ?? []).length,
+    (html.match(/class="code-textarea scroll-view"/g) ?? []).length,
     'every textarea in the panel is the shared editor',
   );
   assert.equal(
     (render({}).match(/<textarea/g) ?? []).length,
-    (render({}).match(/class="code-textarea"/g) ?? []).length,
+    (render({}).match(/class="code-textarea scroll-view"/g) ?? []).length,
   );
 });
 

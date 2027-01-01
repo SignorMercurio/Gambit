@@ -12,6 +12,7 @@ import {
   slideMark,
   type Box,
 } from '../lib/motion';
+import { ScrollArea } from './ScrollArea';
 import { KEYS, formatKeys, matchCommands, shortcutOf, type Command } from '../lib/palette';
 
 const listId = 'palette-list';
@@ -275,23 +276,25 @@ export function CommandPalette({
           }
         }}
       />
-      <ul className="palette-list" id={listId} ref={listRef} role="listbox" aria-label="Commands">
-        {rows.map((command, i) => (
-          <li
-            key={command.title}
-            id={rowId(i)}
-            role="option"
-            aria-selected={i === at}
-            className="palette-row"
-            onPointerMove={() => setCursor(i)}
-            onClick={() => run(command, false)}
-          >
-            <span className="truncate">{command.title}</span>
-            {command.keys && <kbd>{formatKeys(command.keys)}</kbd>}
-          </li>
-        ))}
-        {rows.length === 0 && <li className="palette-empty">No command matches “{query.trim()}”</li>}
-      </ul>
+      <ScrollArea className="palette-body" view={listRef}>
+        <ul className="palette-list scroll-view" id={listId} ref={listRef} role="listbox" aria-label="Commands">
+          {rows.map((command, i) => (
+            <li
+              key={command.title}
+              id={rowId(i)}
+              role="option"
+              aria-selected={i === at}
+              className="palette-row"
+              onPointerMove={() => setCursor(i)}
+              onClick={() => run(command, false)}
+            >
+              <span className="truncate">{command.title}</span>
+              {command.keys && <kbd>{formatKeys(command.keys)}</kbd>}
+            </li>
+          ))}
+          {rows.length === 0 && <li className="palette-empty">No command matches “{query.trim()}”</li>}
+        </ul>
+      </ScrollArea>
     </dialog>
   );
 }
