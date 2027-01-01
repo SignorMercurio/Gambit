@@ -1,41 +1,19 @@
+import { EASE, FADE_MS, FADE_OUT_MS, ease } from './easing';
 import { RENDER_MODE } from './renderMode';
 
 export type Box = { left: number; top: number; width: number; height: number };
 export type Parts = Record<string, Element | null>;
 
-const GROW_CURVE = [0.32, 0.72, 0, 1] as const;
-const GLIDE_CURVE = [0.42, 0, 0.58, 1] as const;
-export const GROW = `cubic-bezier(${GROW_CURVE.join(', ')})`;
-export const GLIDE = `cubic-bezier(${GLIDE_CURVE.join(', ')})`;
-export const FADE_MS = 150;
-
 const MOVE_ID = 'gambit-move';
 const MARK_STEPS = 20;
 const MARK = '::after';
 
-export function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
-  const at = (a: number, b: number, t: number) =>
-    3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
-  return (x: number): number => {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    let lo = 0;
-    let hi = 1;
-    for (let i = 0; i < 24; i++) {
-      const mid = (lo + hi) / 2;
-      if (at(x1, x2, mid) < x) lo = mid;
-      else hi = mid;
-    }
-    return at(y1, y2, (lo + hi) / 2);
-  };
-}
-
-const lead = cubicBezier(...GROW_CURVE);
-const trail = cubicBezier(...GLIDE_CURVE);
+const lead = ease.outStrong;
+const trail = ease.inOut;
 
 const HALFWAY = (() => {
   let t = 0;
-  while (lead(t) < 0.5) t += 0.01;
+  while (ease.out(t) < 0.5) t += 0.01;
   return t;
 })();
 const ARRIVE_SPAN = 0.6;
@@ -74,7 +52,7 @@ export function moveFrom(
   el: Element,
   from: Box,
   duration: number,
-  { easing = GROW, pseudo }: { easing?: string; pseudo?: string } = {},
+  { easing = EASE.inOut, pseudo }: { easing?: string; pseudo?: string } = {},
 ): void {
   stopMove(el, pseudo);
   const to = el.getBoundingClientRect();
@@ -96,8 +74,8 @@ export function moveFrom(
 
 export function fadeIn(el: Element, duration: number, from = 0, hold = 0): Animation {
   return el.animate(
-    [{ opacity: from }, { opacity: from, offset: hold }, { opacity: 1 }],
-    { duration, easing: 'linear' },
+    [{ opacity: from }, { opacity: from, offset: hold, easing: EASE.out }, { opacity: 1 }],
+    { duration },
   );
 }
 
@@ -123,7 +101,6 @@ export function ghostOut(
   node: HTMLElement,
   box: Box,
   opacity: number,
-  duration: number,
   host: Element = document.body,
   position = 'fixed',
 ): Animation {
@@ -141,7 +118,7 @@ export function ghostOut(
   node.setAttribute('aria-hidden', 'true');
   for (const marked of [node, ...node.querySelectorAll('[id]')]) marked.removeAttribute('id');
   host.append(node);
-  const fade = node.animate({ opacity: [opacity, 0] }, { duration, easing: 'linear', fill: 'forwards' });
+  const fade = node.animate({ opacity: [opacity, 0] }, { duration: FADE_OUT_MS, easing: EASE.in, fill: 'forwards' });
   fade.finished.then(() => node.remove(), () => node.remove());
   return fade;
 }
@@ -180,7 +157,7 @@ export function reflow(
       } else if (level === 'full') {
         arrive(el, duration, faded.get(name));
         if (slideIn[name]) {
-          el.animate({ translate: [`${slideIn[name]}px 0px`, '0px 0px'] }, { duration, easing: GROW });
+          el.animate({ translate: [`${slideIn[name]}px 0px`, '0px 0px'] }, { duration, easing: EASE.out });
         }
       } else {
         fadeIn(el, FADE_MS);
@@ -190,7 +167,7 @@ export function reflow(
     if (!was || level !== 'full' || was.opacity === 0) continue;
     const kept = !was.el.isConnected;
     const node = (kept ? was.el : was.el.cloneNode(true)) as HTMLElement;
-    const fade = ghostOut(node, was.box, was.opacity, duration * 0.3);
+    const fade = ghostOut(node, was.box, was.opacity);
     for (const a of node.getAnimations()) if (a !== fade) a.cancel();
     if (kept) for (const [scrolled, top] of was.scrolls) scrolled.scrollTop = top;
     ghosts.set(name, node);
@@ -267,7 +244,7 @@ export function slideMark(
   const level = motionLevel();
   if (!from || !hasBox(rest) || level !== 'full' || !duration) {
     if (from && duration && level === 'reduced') {
-      to.animate({ opacity: [0, 1] }, { duration: FADE_MS, pseudoElement: MARK });
+      to.animate({ opacity: [0, 1] }, { duration: FADE_MS, easing: EASE.out, pseudoElement: MARK });
     }
     flights.set(key, { el: to });
     return;

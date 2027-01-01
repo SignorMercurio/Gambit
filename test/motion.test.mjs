@@ -3,21 +3,37 @@ import { test } from 'node:test';
 import { cssRule } from './css.mjs';
 import { load } from './support.mjs';
 
-const { cubicBezier, markPath, motionLevel, GROW } = await load('/src/lib/motion.ts');
+const { markPath, motionLevel } = await load('/src/lib/motion.ts');
+const { CURVES, DURATION, EASE, FADE_OUT_MS, ease } = await load('/src/lib/easing.ts');
 
-test('the growth curve starts fast, lands exactly, and never overshoots', async () => {
-  const [x1, y1, x2, y2] = GROW.match(/[\d.]+/g).map(Number);
-  const grow = cubicBezier(x1, y1, x2, y2);
-  assert.equal(grow(0), 0);
-  assert.equal(grow(1), 1);
-  let last = 0;
-  for (let i = 1; i <= 100; i++) {
-    const v = grow(i / 100);
-    assert.ok(v >= last && v <= 1, `progress is monotonic and inside 0…1 at ${i}%`);
-    last = v;
+test('only the overshoot passes its target; every other curve is monotonic inside 0…1', async () => {
+  for (const [role, curve] of Object.entries(ease)) {
+    assert.equal(curve(0), 0);
+    assert.equal(curve(1), 1);
+    if (role === 'overshoot') continue;
+    let last = 0;
+    for (let i = 1; i <= 100; i++) {
+      const v = curve(i / 100);
+      assert.ok(v >= last && v <= 1, `${role} is monotonic and inside 0…1 at ${i}%`);
+      last = v;
+    }
   }
-  assert.ok(grow(0.2) > 0.5, 'half the distance is covered in the first fifth of the time');
-  assert.ok(Math.abs(cubicBezier(0.42, 0, 0.58, 1)(0.5) - 0.5) < 1e-6, 'the solver agrees with ease-in-out at its midpoint');
+  assert.ok(ease.outStrong(0.2) > 0.5, 'the strong ease-out covers half the distance in the first fifth of the time');
+  assert.ok(Math.abs(ease.inOut(0.5) - 0.5) < 1e-6, 'the solver agrees with ease-in-out at its midpoint');
+});
+
+test('the sheet and the scripts read the same curves and durations', async () => {
+  const root = cssRule(':root');
+  const token = (name) => root.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].replace(/\s+/g, ' ').trim();
+  const kebab = (role) => role.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const numbers = (value) => value.match(/-?[\d.]+/g).map(Number);
+  for (const [role, points] of Object.entries(CURVES)) {
+    assert.match(token(`--ease-${kebab(role)}`), /^cubic-bezier\(/);
+    assert.deepEqual(numbers(token(`--ease-${kebab(role)}`)), [...points], `--ease-${kebab(role)} is ${EASE[role]}`);
+  }
+  assert.match(token('--ease-spring'), /^linear\(/);
+  for (const [size, ms] of Object.entries(DURATION)) assert.equal(token(`--duration-${size}`), `${ms}ms`);
+  assert.equal(token('--duration-chrome'), `${FADE_OUT_MS}ms`, 'a scripted exit is as short as the sheet\'s');
 });
 
 test('a selection mark leaves from the old item and lands on the new one', async () => {

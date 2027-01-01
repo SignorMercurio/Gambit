@@ -27,8 +27,9 @@ import {
 import {
   MOVE_BADGE,
   MOVE_IMPACT,
-  easeOutBack,
-  easeOutQuart,
+  arriving,
+  leaving,
+  overshoot,
   moveDuration,
   moveSpan,
   springSettle,
@@ -67,10 +68,11 @@ const HIGHLIGHT_POP = 0.3;
 const TINT_FADE_IN = 0.16;
 const LIFT_SCALE = 0.08;
 const CAPTURE_SHRINK = 0.28;
-const OVERLAY_FADE_OUT = 0.32;
+const OVERLAY_FADE_OUT = 0.14;
+const CAPTURE_FADE_OUT = 0.16;
 const ARROW_DRAW_DURATION = 0.34;
 const BADGE_IN_DURATION = 0.34;
-const RESTORE_FADE_IN = 0.3;
+const RESTORE_FADE_IN = 0.25;
 
 type BoardProps = {
   boardRef: RefObject<HTMLDivElement>;
@@ -145,11 +147,11 @@ function buildArrowPath(pts: Array<readonly [number, number]>): string {
 
 function overlayOpacity(age: number, lifetime: number, pinned?: boolean): number {
   if (age < 0) return 0;
-  if (age < HIGHLIGHT_FADE_IN) return easeOutQuart(age / HIGHLIGHT_FADE_IN);
+  if (age < HIGHLIGHT_FADE_IN) return arriving(age, HIGHLIGHT_FADE_IN);
   if (pinned) return 1;
   if (age >= lifetime) return 0;
   const remaining = lifetime - age;
-  if (remaining < OVERLAY_FADE_OUT) return easeOutQuart(remaining / OVERLAY_FADE_OUT);
+  if (remaining < OVERLAY_FADE_OUT) return 1 - leaving(OVERLAY_FADE_OUT - remaining, OVERLAY_FADE_OUT);
   return 1;
 }
 
@@ -182,7 +184,7 @@ export function pieceVisual(p: PiecePos, time: number) {
   if (!p.captured && p.restoredAt != null) {
     const age = time - p.restoredAt;
     if (age >= 0 && age < RESTORE_FADE_IN) {
-      const eased = timedProgress(age, RESTORE_FADE_IN);
+      const eased = arriving(age, RESTORE_FADE_IN);
       opacity = eased;
       scale *= 0.82 + eased * 0.18;
     }
@@ -190,7 +192,7 @@ export function pieceVisual(p: PiecePos, time: number) {
 
   if (p.captured) {
     const fade = captureFade(p.capturedAt, p.capturedBy, time);
-    const eased = timedProgress(fade.age, fade.span);
+    const eased = leaving(fade.age, CAPTURE_FADE_OUT);
     opacity = 1 - eased;
     scale *= 1 - eased * CAPTURE_SHRINK;
   }
@@ -706,10 +708,10 @@ export function Board({
   const lastMoveSpan = lastMove ? moveSpan(lastMove) : 0;
   const lastMoveAge = lastMove ? time - lastMove.t : 0;
   const lastMoveOpacity = [
-    timedProgress(lastMoveAge, TINT_FADE_IN),
+    arriving(lastMoveAge, TINT_FADE_IN),
     lastMove ? springSettle(lastMoveAge / lastMoveSpan) : 0,
   ];
-  const checkOpacity = check ? timedProgress(time - check.t, 0.2) : 0;
+  const checkOpacity = check ? arriving(time - check.t, 0.2) : 0;
   const checkView = check ? squareViewPosition(check.sq, orientation) : null;
 
   const litHighlights: { h: BoardHighlight; age: number; opacity: number }[] = [];
@@ -806,7 +808,7 @@ export function Board({
                 key={`hl-${h.sq}-${h.t}-${i}`}
                 view={squareViewPosition(h.sq, orientation)}
                 opacity={opacity}
-                scale={0.86 + easeOutBack(age / HIGHLIGHT_POP) * 0.14}
+                scale={0.86 + overshoot(age / HIGHLIGHT_POP) * 0.14}
               />
             );
           })}
@@ -851,7 +853,7 @@ export function Board({
               const age = time - a.t;
               const opacity = overlayOpacity(age, BOARD_OVERLAY_LIFETIME.arrow, a.pinned);
               if (opacity <= 0) return null;
-              const draw = timedProgress(age, ARROW_DRAW_DURATION);
+              const draw = arriving(age, ARROW_DRAW_DURATION);
               return (
                 <g key={`arr-${a.from}-${a.to}-${a.t}-${i}`} opacity={opacity}>
                   <mask id={maskId} maskUnits="userSpaceOnUse">
@@ -915,8 +917,8 @@ export function Board({
               const glyph = BADGE_GLYPHS[annotation];
               const badgeAge = (time - lastMove.t - lastMoveSpan * MOVE_BADGE) / BADGE_IN_DURATION;
               if (badgeAge <= 0) return null;
-              const badgeProgress = timedProgress(badgeAge, 0.5);
-              const badgeScale = 0.6 + easeOutBack(badgeAge) * 0.4;
+              const badgeProgress = arriving(badgeAge, 0.5);
+              const badgeScale = 0.6 + overshoot(badgeAge) * 0.4;
               return (
                 <g
                   filter="url(#annotation-badge-shadow)"

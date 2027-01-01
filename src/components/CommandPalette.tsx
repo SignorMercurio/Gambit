@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { DURATION, EASE, FADE_MS, FADE_OUT_MS } from '../lib/easing';
 import {
-  FADE_MS,
-  GLIDE,
-  GROW,
   arrive,
   boxOf,
   fadeIn,
@@ -19,9 +17,11 @@ import { KEYS, formatKeys, matchCommands, shortcutOf, type Command } from '../li
 const listId = 'palette-list';
 const rowId = (i: number) => `palette-row-${i}`;
 
-const GROW_MS = 260;
+const GROW_MS = DURATION.md;
 const GROW_KEYS_MS = 180;
-const ROW_MS = 150;
+const SHRINK_MS = 200;
+const SHRINK_KEYS_MS = DURATION.sm;
+const ROW_MS = DURATION.sm;
 const CURSOR_MS = 120;
 
 type Leaving = { shell: HTMLElement; veil: HTMLElement };
@@ -34,6 +34,8 @@ function triggerBox(trigger: Element | null): Box | null {
 
 const growMs = (moving: Box | null, quick: boolean) =>
   moving ? (quick ? GROW_KEYS_MS : GROW_MS) : FADE_MS;
+const shrinkMs = (moving: Box | null, quick: boolean) =>
+  moving ? (quick ? SHRINK_KEYS_MS : SHRINK_MS) : FADE_OUT_MS;
 
 function takeLeaving() {
   if (!leaving) return null;
@@ -58,13 +60,13 @@ function enter(dialog: HTMLDialogElement, quick: boolean, trigger: Element | nul
   const ms = growMs(from, quick);
   const shell = ghost?.shell ?? 0;
   if (from) {
-    moveFrom(dialog, from, ms);
+    moveFrom(dialog, from, ms, { easing: EASE.out });
     fadeIn(dialog, ms * 0.2, shell);
     for (const child of dialog.children) arrive(child, ms, ghost?.content);
   } else {
     fadeIn(dialog, ms, shell);
   }
-  dialog.animate({ opacity: [ghost?.veil ?? 0, 1] }, { duration: ms, pseudoElement: '::backdrop' });
+  dialog.animate({ opacity: [ghost?.veil ?? 0, 1] }, { duration: ms, easing: EASE.out, pseudoElement: '::backdrop' });
 }
 
 function leave(dialog: HTMLDialogElement, quick: boolean, trigger: Element | null): void {
@@ -78,7 +80,7 @@ function leave(dialog: HTMLDialogElement, quick: boolean, trigger: Element | nul
   const width = dialog.offsetWidth;
   const height = dialog.offsetHeight;
   const to = level === 'full' ? triggerBox(trigger) : null;
-  const ms = growMs(to, quick);
+  const ms = shrinkMs(to, quick);
   const shellOpacity = opacityOf(dialog);
   const contents = [...dialog.children].map((child) => opacityOf(child));
   const veilOpacity = opacityOf(dialog, '::backdrop');
@@ -114,25 +116,29 @@ function leave(dialog: HTMLDialogElement, quick: boolean, trigger: Element | nul
   dialog.close();
 
   const hold = { duration: ms, fill: 'forwards' } as const;
+  const exit = { ...hold, easing: EASE.in };
   if (to) {
     shell.animate(
       {
         translate: ['0px 0px', `${to.left - box.left}px ${to.top - box.top}px`],
         scale: [`${box.width / width} ${box.height / height}`, `${to.width / width} ${to.height / height}`],
       },
-      { ...hold, easing: GROW },
+      exit,
     );
     [...shell.children].forEach((child, i) =>
-      child.animate([{ opacity: contents[i] ?? 0 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }], hold),
+      child.animate(
+        [{ opacity: contents[i] ?? 0, easing: EASE.in }, { opacity: 0, offset: 0.25 }, { opacity: 0 }],
+        hold,
+      ),
     );
   }
   const done = shell.animate(
     to
-      ? [{ opacity: shellOpacity }, { opacity: shellOpacity, offset: 0.7 }, { opacity: 0 }]
-      : [{ opacity: shellOpacity }, { opacity: 0 }],
+      ? [{ opacity: shellOpacity }, { opacity: shellOpacity, offset: 0.7, easing: EASE.in }, { opacity: 0 }]
+      : [{ opacity: shellOpacity, easing: EASE.in }, { opacity: 0 }],
     hold,
   );
-  veil.animate({ opacity: [veilOpacity, 0] }, hold);
+  veil.animate({ opacity: [veilOpacity, 0] }, exit);
   const mine = (leaving = { shell, veil });
   const clear = () => {
     shell.remove();
@@ -189,7 +195,7 @@ export function CommandPalette({
     rows.forEach((row, i) => {
       const was = before.get(row.title);
       before.delete(row.title);
-      if (was) moveFrom(items[i], was.box, ROW_MS, { easing: GLIDE });
+      if (was) moveFrom(items[i], was.box, ROW_MS);
       else fadeIn(items[i], ROW_MS);
     });
     const frame = boxOf(list);
@@ -202,7 +208,6 @@ export function CommandPalette({
         el as HTMLElement,
         { ...box, left: box.left - shell.left - dialog.clientLeft, top: box.top - shell.top - dialog.clientTop },
         1,
-        ROW_MS * 0.6,
         dialog,
         'absolute',
       );

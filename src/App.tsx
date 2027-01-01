@@ -45,6 +45,7 @@ import {
   type TransportKey,
 } from './lib/playback';
 import { RENDER_MODE, installRenderHandle } from './lib/renderMode';
+import { DURATION } from './lib/easing';
 import { reflow, type Parts } from './lib/motion';
 import { THEME_KEY, THEMES, parseTheme, themeAttribute, type Theme } from './lib/theme';
 
@@ -591,7 +592,7 @@ export default function App() {
     (next?: boolean, pointer = false) => {
       if (next === presentRef.current) return;
       const entering = next ?? !presentRef.current;
-      reflowStage(() => setPresent(entering), pointer ? 300 : 200);
+      reflowStage(() => setPresent(entering), pointer ? DURATION.lg : DURATION.md);
       if (document.activeElement !== document.body) return;
       const target = entering ? document.querySelector<HTMLElement>('.play-btn') : presentBtnRef.current;
       target?.focus({ preventScroll: true });
@@ -721,7 +722,7 @@ export default function App() {
   }, [handleTransportKey, paletteOpenRef, togglePresent]);
 
   const togglePresentPgn = useCallback(
-    () => reflowStage(() => setPresentPgn((v) => (v === '1' ? '0' : '1')), 240),
+    () => reflowStage(() => setPresentPgn((v) => (v === '1' ? '0' : '1')), DURATION.md),
     [setPresentPgn],
   );
   const toggleMoveSound = useCallback(

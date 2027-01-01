@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './support.mjs';
 
-const { easeOutBack, moveDuration, springSettle } = await load('/src/lib/animation.ts');
+const { arriving, leaving, moveDuration, overshoot, springSettle } = await load('/src/lib/animation.ts');
 
 test('a piece leaves from rest, never reverses, and lands exactly on its square', async () => {
   assert.equal(springSettle(0), 0);
@@ -31,8 +31,21 @@ test('a longer move takes longer, within a narrow band', async () => {
 });
 
 test('a pop overshoots once and comes to rest at full size', async () => {
-  assert.equal(easeOutBack(0), 0);
-  assert.equal(easeOutBack(1), 1);
-  assert.equal(easeOutBack(3), 1);
-  assert.ok(Math.max(...Array.from({ length: 101 }, (_, i) => easeOutBack(i / 100))) > 1);
+  assert.equal(overshoot(0), 0);
+  assert.equal(overshoot(1), 1);
+  assert.equal(overshoot(3), 1);
+  const peak = Math.max(...Array.from({ length: 101 }, (_, i) => overshoot(i / 100)));
+  assert.ok(peak > 1.05 && peak < 1.15, `the pop runs about 10% past its size, not ${peak}`);
+});
+
+test('what arrives starts at full speed, and what leaves starts from rest', async () => {
+  for (const curve of [arriving, leaving]) {
+    assert.equal(curve(-1, 1), 0);
+    assert.equal(curve(0, 1), 0);
+    assert.equal(curve(1, 1), 1);
+    assert.equal(curve(2, 1), 1);
+  }
+  assert.ok(arriving(0.25, 1) > 0.25 && arriving(0.5, 1) > 0.5, 'an entrance is ahead of the clock');
+  assert.ok(leaving(0.25, 1) < 0.25 && leaving(0.5, 1) < 0.5, 'an exit is behind the clock, then goes');
+  assert.ok(Math.abs(arriving(0.3, 1) + leaving(0.7, 1) - 1) < 1e-6, 'an exit is its entrance played backwards');
 });

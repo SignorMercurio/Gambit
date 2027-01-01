@@ -606,12 +606,43 @@ test('a render hides the transport and turns wall-clock transitions off', async 
   assert.match(bareStyles, /\.app--render \*[^{]*\{\s*transition:\s*none !important/);
 });
 
-test('easing never overshoots: no bounce, no spring', async () => {
-  const curve = /cubic-bezier\(\s*[-\d.]+\s*,\s*([-\d.]+)\s*,\s*[-\d.]+\s*,\s*([-\d.]+)\s*\)/g;
-  for (const [fn, y1, y2] of bareStyles.matchAll(curve)) {
-    for (const y of [y1, y2]) assert.ok(Number(y) >= 0 && Number(y) <= 1, `${fn} overshoots its target`);
+test('curves are spelled once, as tokens, and every transition names one', async () => {
+  const tokens = declarations.filter((d) => d.prop.startsWith('--ease-'));
+  assert.deepEqual(
+    tokens.map((d) => d.prop),
+    ['--ease-out', '--ease-out-strong', '--ease-in', '--ease-in-out', '--ease-overshoot', '--ease-spring'],
+  );
+  for (const d of tokens) assert.equal(d.selector, ':root');
+  for (const { selector, prop, value } of declarations) {
+    if (prop.startsWith('--ease-')) continue;
+    assert.doesNotMatch(value, /cubic-bezier\(|linear\(|steps\(/, `${selector} spells its own curve in ${prop}`);
+    if (prop !== 'transition' && prop !== 'animation') continue;
+    for (const part of value.split(',')) {
+      if (part.trim() === 'none' || part.includes('none !important')) continue;
+      assert.match(part, /var\(--ease-[\w-]+\)/, `${selector} leaves "${part.trim()}" on the default ease`);
+      assert.match(part, /var\(--duration-[\w-]+\)/, `${selector} times "${part.trim()}" off the tokens`);
+      assert.doesNotMatch(part.replace(/var\([^)]*\)/g, ''), /\b(?:ease|linear)\b/, `${selector} uses a keyword curve`);
+    }
   }
-  assert.doesNotMatch(bareStyles, /[\s:,]linear\(/, 'a linear() easing is how CSS spells a spring');
+});
+
+test('overshoot and spring stay off the chrome: nothing here is a playful confirmation or a released drag', async () => {
+  for (const { selector, prop, value } of declarations) {
+    if (prop.startsWith('--ease-')) continue;
+    assert.doesNotMatch(value, /var\(--ease-(?:overshoot|spring)\)/, `${selector} bounces`);
+  }
+});
+
+test('an exit is quicker than its entrance and leaves on the ease-in', async () => {
+  assert.match(cssRule('.app--present .controls', 'transition'), /opacity var\(--duration-sm\) var\(--ease-out\)/);
+  assert.match(cssRule('.app--idle .controls'), /opacity var\(--duration-chrome\) var\(--ease-in\)/);
+});
+
+test('reduced motion keeps the fade and drops the travel', async () => {
+  const reduced = mediaRegions.find((r) => /prefers-reduced-motion/.test(r.query)).css;
+  assert.match(reduced, /\.notice \{ animation-name: notice-fade; \}/);
+  assert.doesNotMatch(cssRules('@keyframes notice-fade')[0], /transform|translate|scale/);
+  assert.doesNotMatch(reduced, /transition:\s*none/, 'an opacity change still fades');
 });
 
 test('the wordmark is the largest chrome text', async () => {

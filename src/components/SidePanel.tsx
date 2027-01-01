@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { BoardOrientation } from '../lib/boardOrientation';
-import { FADE_MS, GROW, fadeIn, motionLevel } from '../lib/motion';
+import { EASE, FADE_MS } from '../lib/easing';
+import { fadeIn, motionLevel } from '../lib/motion';
 import { KEYS, keyHint, shortcutOf } from '../lib/palette';
 import { fmtTime, isScriptComment, parseScriptLine } from '../lib/timeline';
 import { SYNTAX_HINT } from './SyntaxHint';
@@ -170,7 +171,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         : { opacity: [from, 1] };
     for (const child of editor.children) {
       if (child.matches('.errors')) continue;
-      const anim = child.animate(frames, { duration: level === 'full' ? TAB_MS : FADE_MS, easing: GROW });
+      const anim = child.animate(frames, { duration: level === 'full' ? TAB_MS : FADE_MS, easing: EASE.out });
       tabFlight.current = { anim, from };
     }
     if (toolsRef.current) fadeIn(toolsRef.current, FADE_MS, from);

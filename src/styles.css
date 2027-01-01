@@ -100,8 +100,16 @@
     var(--present-bar-inset) + var(--present-bar-height) + 24px
   );
 
+  --ease-out: cubic-bezier(0, 0, 0.58, 1);
+  --ease-out-strong: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.42, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: linear(0, 0.32, 0.78, 1.04, 1.09, 1.06, 1.02, 1, 0.99, 0.99, 1);
   --duration-chrome: 120ms;
-  --duration-state: 150ms;
+  --duration-sm: 150ms;
+  --duration-md: 250ms;
+  --duration-lg: 350ms;
   --duration-chip-reject: 650ms;
 
   --z-leaving: 15;
@@ -255,7 +263,7 @@ kbd {
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: 12.5px; font-weight: 600;
-  transition: background var(--duration-state), color var(--duration-state);
+  transition: background var(--duration-sm) var(--ease-out), color var(--duration-sm) var(--ease-out);
 }
 .cmd-btn:hover { background: var(--hover); color: var(--text); }
 .cmd-btn kbd {
@@ -285,7 +293,7 @@ kbd {
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: 11.5px; font-weight: 600;
-  transition: color var(--duration-state), background var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out), background var(--duration-sm) var(--ease-out);
 }
 .speed-btn { font-family: var(--font-mono); }
 .speed-btn:hover,
@@ -319,7 +327,7 @@ kbd {
   position: relative;
   flex: 0 0 auto;
   font-weight: 600;
-  transition: background var(--duration-state), color var(--duration-state);
+  transition: background var(--duration-sm) var(--ease-out), color var(--duration-sm) var(--ease-out);
 }
 .present-btn {
   height: 28px; padding: 0 12px;
@@ -416,7 +424,7 @@ kbd {
   border-block: 1px solid transparent;
   color: var(--text);
   text-align: center;
-  transition: border-color var(--duration-state);
+  transition: border-color var(--duration-sm) var(--ease-out);
 }
 .subtitle-strip > * { grid-area: 1 / 1; }
 .subtitle-sizer {
@@ -528,7 +536,7 @@ kbd {
   display: grid; place-items: center;
   height: 32px;
   border-radius: var(--radius-md);
-  transition: transform var(--duration-chrome), background var(--duration-state);
+  transition: transform var(--duration-chrome) var(--ease-out), background var(--duration-sm) var(--ease-out);
 }
 .play-btn {
   width: 100%;
@@ -565,7 +573,7 @@ kbd {
   position: relative;
   margin: 0 -4px; padding: 0 4px;
   border-radius: var(--radius-xs);
-  transition: background var(--duration-chrome);
+  transition: background var(--duration-chrome) var(--ease-out);
 }
 button.t-now:hover,
 button.t-now:focus-visible { background: var(--hover); }
@@ -729,7 +737,7 @@ input.t-now {
   background: currentColor;
   border-radius: var(--radius-hairline);
   opacity: 0.9;
-  transition: opacity var(--duration-state), transform var(--duration-state);
+  transition: opacity var(--duration-sm) var(--ease-out), transform var(--duration-sm) var(--ease-out);
   color: var(--text-faint);
   pointer-events: auto;
 }
@@ -805,7 +813,7 @@ input.t-now {
   background: var(--raised);
   color: var(--text-muted);
   font-size: 11.5px; font-weight: 600;
-  transition: color var(--duration-state), background var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out), background var(--duration-sm) var(--ease-out);
 }
 .mute-btn[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 
@@ -820,7 +828,7 @@ input.t-now {
   width: 24px; height: 24px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  transition: color var(--duration-state), background var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out), background var(--duration-sm) var(--ease-out);
 }
 .zoom-btn:enabled:hover { background: var(--hover); color: var(--text); }
 .zoom-btn:disabled { cursor: default; opacity: 0.4; }
@@ -898,7 +906,7 @@ input.t-now {
   padding: 0 12px;
   color: var(--text-muted);
   font-size: 13px; font-weight: 650;
-  transition: color var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out);
 }
 .tab-btn:hover { color: var(--text); }
 .tab-btn[aria-selected='true'] { color: var(--text); }
@@ -934,7 +942,7 @@ input.t-now {
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
-  transition: background var(--duration-state), color var(--duration-state);
+  transition: background var(--duration-sm) var(--ease-out), color var(--duration-sm) var(--ease-out);
 }
 .upload-btn:enabled:hover {
   background: var(--hover);
@@ -984,7 +992,7 @@ input.t-now {
   font-size: 11.5px;
   font-weight: 500;
   cursor: help;
-  transition: color var(--duration-state), background var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out), background var(--duration-sm) var(--ease-out);
 }
 .syntax-group { display: inline-flex; }
 .syntax-group .syntax-token:not(:first-child) {
@@ -1122,7 +1130,7 @@ input.t-now {
   justify-self: start;
   width: var(--code-gutter);
   cursor: pointer;
-  transition: background var(--duration-state);
+  transition: background var(--duration-sm) var(--ease-out);
 }
 .code-gutter:hover { background: var(--hover); }
 
@@ -1144,7 +1152,7 @@ input.t-now {
   font-size: 11.5px;
   line-height: 1.2;
   padding: 0 12px;
-  transition: border-color var(--duration-state), background var(--duration-state), box-shadow var(--duration-state);
+  transition: border-color var(--duration-sm) var(--ease-out), background var(--duration-sm) var(--ease-out), box-shadow var(--duration-sm) var(--ease-out);
 }
 .fen-field input:hover { background: color-mix(in srgb, var(--raised) 92%, var(--text)); }
 .fen-field input:focus-visible {
@@ -1241,7 +1249,7 @@ input.t-now {
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
-  transition: color var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out);
 }
 .err-jump:hover { color: var(--error-text); }
 .err-jump::before {
@@ -1250,7 +1258,7 @@ input.t-now {
   inset: -4px -6px;
 }
 .chip-rejected {
-  animation: chip-reject var(--duration-chip-reject) ease-out;
+  animation: chip-reject var(--duration-chip-reject) var(--ease-out);
 }
 @keyframes chip-reject {
   0%, 35% {
@@ -1348,7 +1356,7 @@ input.t-now {
   color: var(--text);
   font-size: 12.5px;
   font-weight: 500;
-  animation: notice-in var(--duration-state) ease-out;
+  animation: notice-in var(--duration-sm) var(--ease-out);
 }
 .notice-text {
   min-width: 0;
@@ -1365,7 +1373,7 @@ input.t-now {
   border-radius: var(--radius-sm);
   color: var(--accent);
   font-weight: 650;
-  transition: background var(--duration-state);
+  transition: background var(--duration-sm) var(--ease-out);
 }
 .notice-undo:hover { background: var(--accent-soft); }
 .notice-undo::before {
@@ -1375,6 +1383,9 @@ input.t-now {
 }
 @keyframes notice-in {
   from { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes notice-fade {
+  from { opacity: 0; }
 }
 
 .drop-veil {
@@ -1535,7 +1546,7 @@ input.t-now {
     'timeline timeline timeline timeline timeline timeline';
   padding: 12px;
   border: 1px solid transparent;
-  transition: opacity var(--duration-state);
+  transition: opacity var(--duration-sm) var(--ease-out);
 }
 .app--present .controls::before {
   inset: -1px;
@@ -1562,8 +1573,16 @@ input.t-now {
 }
 .app--render .controls { visibility: hidden; }
 .app--render, .app--render *, .app--render *::before, .app--render *::after { transition: none !important; }
-.app--idle .controls { opacity: 0; pointer-events: none; }
-.app--idle .controls:focus-within { opacity: 1; pointer-events: auto; }
+.app--idle .controls {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-chrome) var(--ease-in);
+}
+.app--idle .controls:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--duration-sm) var(--ease-out);
+}
 
 .present-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .present-toggle {
@@ -1605,12 +1624,12 @@ input.t-now {
   padding: 4px 8px;
   justify-self: start;
   position: relative;
-  transition: color var(--duration-state);
+  transition: color var(--duration-sm) var(--ease-out);
 }
 .present-mv.past { color: var(--text); }
 .present-mv.current {
   color: var(--accent-ink);
-  transition: color var(--duration-state) 80ms;
+  transition: color var(--duration-sm) var(--ease-out) 80ms;
 }
 .present-mv.current::after {
   content: '';
@@ -1719,8 +1738,7 @@ input.t-now {
 @media (prefers-reduced-motion: reduce) {
   .play-btn:active { transform: none; }
   .marker[data-aim], .marker:focus-visible { --marker-grow: 1; }
-  .app--present .controls { transition: none; }
-  .notice { animation: none; }
+  .notice { animation-name: notice-fade; }
   .capture-flash {
     opacity: min(var(--capture-opacity, 0), 0.42);
     transform: scale(1);

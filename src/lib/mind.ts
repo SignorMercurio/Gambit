@@ -1,4 +1,4 @@
-import { clamp01, timedProgress } from './animation';
+import { clamp01, shifting } from './animation';
 
 export type MindWorld = {
   since: number;
@@ -13,16 +13,16 @@ type MindFrame = {
 
 const FRESH_SECONDS = 1.5;
 const FORGET_SECONDS = 3;
-const SINK_SECONDS = 0.6;
+const SINK_SECONDS = 0.5;
 const REVEAL_SECONDS = 0.45;
 
 export function mindSink(mind: MindWorld | null, revealedAt: number, time: number): number {
-  if (mind) return timedProgress(time - mind.since, SINK_SECONDS);
-  return 1 - timedProgress(time - revealedAt, SINK_SECONDS);
+  if (mind) return shifting(time - mind.since, SINK_SECONDS);
+  return 1 - shifting(time - revealedAt, SINK_SECONDS);
 }
 
 export function mindRevealStrength(revealedAt: number, time: number): number {
-  return timedProgress(time - revealedAt, REVEAL_SECONDS);
+  return shifting(time - revealedAt, REVEAL_SECONDS);
 }
 
 export function mindPieceStrength(frame: MindFrame, square: string, time: number): number {

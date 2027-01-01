@@ -1,8 +1,10 @@
+import { ease } from './easing';
+
 export function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }
 
-export function easeOutQuart(n: number): number {
+function easeOutQuart(n: number): number {
   const p = clamp01(n);
   return 1 - Math.pow(1 - p, 4);
 }
@@ -11,19 +13,26 @@ export function timedProgress(age: number, duration: number): number {
   return easeOutQuart(age / duration);
 }
 
+export function arriving(age: number, duration: number): number {
+  return ease.out(age / duration);
+}
+
+export function leaving(age: number, duration: number): number {
+  return ease.in(age / duration);
+}
+
+export function shifting(age: number, duration: number): number {
+  return ease.inOut(age / duration);
+}
+
+export const overshoot = ease.overshoot;
+
 const SETTLE_STIFFNESS = 8;
 const settleRaw = (p: number) => 1 - (1 + SETTLE_STIFFNESS * p) * Math.exp(-SETTLE_STIFFNESS * p);
 const SETTLE_REST = settleRaw(1);
 
 export function springSettle(n: number): number {
   return settleRaw(clamp01(n)) / SETTLE_REST;
-}
-
-const BACK_OVERSHOOT = 1.4;
-
-export function easeOutBack(n: number): number {
-  const p = clamp01(n) - 1;
-  return 1 + (BACK_OVERSHOOT + 1) * p * p * p + BACK_OVERSHOOT * p * p;
 }
 
 export function moveDuration(df: number, dr: number): number {
