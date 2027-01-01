@@ -61,7 +61,7 @@ const parseReplay: CommandParse = (argument) => {
   const step = /^\d+(?:\.\d)?$/.test(argument) ? Number(argument) : NaN;
   return step >= 0.1 && step <= 10
     ? { kind: 'replay', step }
-    : 'Replay step must be 0.1–10 seconds in 0.1s increments';
+    : 'Replay step must be 0.1–10\u00a0seconds in 0.1s increments';
 };
 
 const parseAsk: CommandParse = (argument) => {

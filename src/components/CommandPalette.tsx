@@ -281,7 +281,7 @@ export function CommandPalette({
             onPointerMove={() => setCursor(i)}
             onClick={() => run(command, false)}
           >
-            <span>{command.title}</span>
+            <span className="truncate">{command.title}</span>
             {command.keys && <kbd>{formatKeys(command.keys)}</kbd>}
           </li>
         ))}

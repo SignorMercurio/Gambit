@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { CueText } from './CueText';
 import { AskCard } from './AskCard';
 import { Board } from './Board';
 import { useLatest } from './useLatest';
@@ -16,6 +17,7 @@ import {
   playheadScroll,
   timelineTicks,
 } from '../lib/playback';
+import { textLang } from '../lib/cjk';
 import { formatSubtitleText, getActiveSubtitle, type SubtitleCue } from '../lib/subtitles';
 import { keyHint } from '../lib/palette';
 import { activeAskAt, fmtTime, parseTime, type TimelineEvent } from '../lib/timeline';
@@ -233,7 +235,7 @@ export function BoardColumn(p: BoardColumnProps) {
   const activeAsk = activeAskAt(asks, time);
 
   const sizerCues = useMemo(
-    () => subtitleCues.map((cue, i) => <p key={i}>{formatSubtitleText(cue.text)}</p>),
+    () => subtitleCues.map((cue, i) => <CueText key={i} text={formatSubtitleText(cue.text)} />),
     [subtitleCues],
   );
   const subtitleSizer = useMemo(
@@ -342,7 +344,7 @@ export function BoardColumn(p: BoardColumnProps) {
               width: `${((cue.end - cue.start) / duration) * 100}%`,
             }}
           >
-            <span>{cue.text.split('\n')[0]}</span>
+            <span lang={textLang(cue.text)}>{cue.text.split('\n')[0]}</span>
           </div>
         ))}
       </div>
@@ -522,7 +524,7 @@ export function BoardColumn(p: BoardColumnProps) {
             aria-live="polite"
             aria-atomic="true"
           >
-            {activeAsk ? <AskCard ask={activeAsk} time={time} /> : <p>{activeSubtitleText}</p>}
+            {activeAsk ? <AskCard ask={activeAsk} time={time} /> : <CueText text={activeSubtitleText} />}
             {subtitleSizer}
           </div>
         </div>

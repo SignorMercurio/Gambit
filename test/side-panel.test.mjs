@@ -94,14 +94,14 @@ test('an empty script and empty subtitles show an example instead of a blank fie
 
 test('an importing narration shows its name before it has decoded', async () => {
   const pending = render({ tab: 'setup', narrationPending: 'voice.mp3' });
-  assert.match(pending, /<span class="subtitle-file">voice\.mp3<\/span>/);
+  assert.match(pending, /<span class="subtitle-file truncate">voice\.mp3<\/span>/);
   assert.doesNotMatch(pending, /narration-duration|Remove narration audio/, 'nothing claims a track that is not loaded yet');
   const replacing = render({
     tab: 'setup',
     narrationPending: 'new.mp3',
     narration: { url: '', name: 'old.mp3', duration: 12, blob: null },
   });
-  assert.match(replacing, /<span class="subtitle-file">new\.mp3<\/span>/);
+  assert.match(replacing, /<span class="subtitle-file truncate">new\.mp3<\/span>/);
   assert.doesNotMatch(replacing, /old\.mp3|narration-duration/);
 });
 

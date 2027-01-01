@@ -138,6 +138,31 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+h1, h2, h3 { text-wrap: balance; }
+p, li, dd, blockquote, figcaption { text-wrap: pretty; }
+td, th, time, output { font-variant-numeric: tabular-nums; }
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:lang(zh) {
+  text-autospace: normal;
+  text-spacing-trim: trim-start;
+}
+:lang(zh) :is(code, kbd, pre, samp, input, textarea) { text-autospace: no-autospace; }
+p:where(:lang(zh)) {
+  max-width: 26em;
+  text-align: justify;
+}
+[data-wbr]:lang(zh) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 :focus-visible {
@@ -213,7 +238,6 @@ button {
   color: var(--text-muted);
   font-size: 12.5px;
   font-weight: 500;
-  white-space: nowrap;
 }
 .header-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .theme-toggle { margin-inline: 8px; }
@@ -412,6 +436,7 @@ kbd {
   font-weight: 500;
   line-height: 1.36;
   letter-spacing: 0.01em;
+  text-align: center;
   text-wrap: balance;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -609,6 +634,7 @@ input.t-now {
   font-size: 10.5px;
   font-weight: 500;
   line-height: 14px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 .timeline-tick {
@@ -665,6 +691,7 @@ input.t-now {
   font-size: 10.5px;
   line-height: 19px;
   white-space: nowrap;
+  text-overflow: ellipsis;
   box-shadow: inset -1px 0 0 var(--raised);
   container-type: inline-size;
 }
@@ -991,6 +1018,7 @@ input.t-now {
   line-height: 1.5;
   text-align: left;
   white-space: normal;
+  text-wrap: pretty;
   pointer-events: none;
 }
 
@@ -1043,6 +1071,7 @@ input.t-now {
   color: var(--text-faint);
   font-size: 11px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   text-decoration: none;
   white-space: nowrap;
@@ -1159,18 +1188,20 @@ input.t-now {
   font-size: 11.5px;
   font-weight: 650;
 }
+.orientation-label,
+.subtitle-editor-head label { white-space: nowrap; }
 .subtitle-file,
 .narration-duration {
-  white-space: nowrap;
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: 10.5px;
 }
-.subtitle-file {
-  max-width: 120px;
-  overflow: hidden;
+.subtitle-file { max-width: 120px; }
+.narration-duration {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.narration-duration { flex: 0 0 auto; }
 
 .errors {
   flex: 0 0 auto;
@@ -1195,6 +1226,7 @@ input.t-now {
   display: flex; align-items: baseline; gap: 8px;
   padding: 4px 16px;
   font-size: 12.5px; line-height: 1.4; color: var(--error-text);
+  text-wrap: pretty;
 }
 .err-line {
   flex: 0 0 auto;
@@ -1202,6 +1234,7 @@ input.t-now {
   color: var(--error-line);
   font-family: var(--font-mono);
   font-size: 11.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .err-jump {
   position: relative;
@@ -1293,6 +1326,7 @@ input.t-now {
   border-radius: inherit;
   background: var(--accent-soft);
 }
+.palette-row kbd { flex-shrink: 0; }
 .palette-empty {
   padding: 8px;
   color: var(--text-faint);
@@ -1321,6 +1355,7 @@ input.t-now {
   padding: 4px 0;
   line-height: 1.4;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .notice-undo {
   position: relative;
@@ -1360,6 +1395,7 @@ input.t-now {
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 @media (max-width: 1240px) {
@@ -1558,6 +1594,7 @@ input.t-now {
 .present-num {
   font-family: var(--font-mono);
   font-size: 12.5px; font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 .present-mv {

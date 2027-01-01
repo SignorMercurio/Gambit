@@ -1,4 +1,5 @@
 import type { ParsedEvent } from '../lib/timeline';
+import { CueText } from './CueText';
 
 export function AskCard({
   ask,
@@ -25,7 +26,7 @@ export function AskCard({
         </svg>
         <span className="ask-digit">{Math.ceil(ask.seconds - elapsed)}</span>
       </span>
-      <p>{ask.text}</p>
+      <CueText text={ask.text} />
     </div>
   );
 }

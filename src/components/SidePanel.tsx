@@ -227,7 +227,7 @@ export const SidePanel = memo(function SidePanel(p: SidePanelProps) {
         </div>
         {p.tab === 'script' && (
           <div className="panel-tools" ref={toolsRef}>
-            {p.scriptFileName && <span className="subtitle-file">{p.scriptFileName}</span>}
+            {p.scriptFileName && <span className="subtitle-file truncate">{p.scriptFileName}</span>}
             <button
               type="button"
               className="upload-btn undo-btn"
@@ -554,7 +554,7 @@ function SetupPage(p: SidePanelProps) {
         <div className="subtitle-editor-head">
           <label id={subtitleLabelId} htmlFor={subtitleTextId}>Subtitles</label>
           <div className="subtitle-actions">
-            {p.subtitleFileName && <span className="subtitle-file">{p.subtitleFileName}</span>}
+            {p.subtitleFileName && <span className="subtitle-file truncate">{p.subtitleFileName}</span>}
             <ImportButton
               accept=".srt,text/plain"
               label="Import subtitle file"
@@ -569,7 +569,7 @@ function SetupPage(p: SidePanelProps) {
         <div className="subtitle-editor-head">
           <label id={narrationLabelId} htmlFor={narrationFileInputId}>Narration audio</label>
           <div className="subtitle-actions">
-            {narrationName && <span className="subtitle-file">{narrationName}</span>}
+            {narrationName && <span className="subtitle-file truncate">{narrationName}</span>}
             {narration && !p.narrationPending && (
               <span className="narration-duration">{fmtTime(narration.duration, 'always')}</span>
             )}

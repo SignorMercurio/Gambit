@@ -155,7 +155,7 @@ function importTextFile(
   setError(null);
   const request = ++latestRead.current;
   if (file.size > MAX_TEXT_IMPORT_BYTES) {
-    setError(`Could not import "${file.name}": text files are limited to 1 MB.`);
+    setError(`Could not import "${file.name}": text files are limited to 1\u00a0MB.`);
     return;
   }
   file.text().then(
@@ -825,7 +825,7 @@ export default function App() {
             <img src="/gambit-mark.svg" alt="" />
           </div>
           <h1 className="app-title">Gambit</h1>
-          <span className="app-sub">Chess timeline renderer</span>
+          <span className="app-sub truncate">Chess timeline renderer</span>
         </div>
         <div className="header-actions">
           <button

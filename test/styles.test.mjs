@@ -638,3 +638,24 @@ test("the app's layers are ordered once, bottom to top, in the token sheet", asy
     }
   }
 });
+
+test('overflow is stopped with overflow-wrap, never by switching line-breaking rules off', async () => {
+  assert.doesNotMatch(bareStyles, /line-break:\s*anywhere/);
+  assert.doesNotMatch(bareStyles, /word-break:\s*break-all/);
+});
+
+test('keep-all is only set where break points are marked', async () => {
+  const keepAll = declarations.filter((d) => d.prop === 'word-break' && d.value.trim() === 'keep-all');
+  assert.deepEqual(keepAll.map((d) => d.selector), ['[data-wbr]:lang(zh)']);
+});
+
+test('the Chinese rules are scoped to :lang(zh)', async () => {
+  const chinese = declarations.filter(
+    (d) =>
+      d.prop === 'text-spacing-trim' ||
+      (d.prop === 'text-autospace' && d.value.trim() === 'normal') ||
+      (d.prop === 'text-align' && d.value.trim() === 'justify'),
+  );
+  assert.deepEqual(new Set(chinese.map((d) => d.prop)).size, 3, 'autospace, trim and justify are all declared');
+  for (const d of chinese) assert.match(d.selector, /:lang\(zh\)/, `${d.prop} only applies to Chinese`);
+});
