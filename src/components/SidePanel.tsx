@@ -589,38 +589,40 @@ function SetupPage(p: SidePanelProps) {
   return (
     <>
       <h2 className="sr-only">Setup</h2>
-      <div className="fen-field">
-        <label htmlFor="start-fen">Start FEN</label>
-        <input
-          id="start-fen"
-          type="text"
-          spellCheck={false}
-          value={p.fenText}
-          aria-invalid={p.fenError ? true : undefined}
-          aria-describedby={p.fenError ? fenErrorId : undefined}
-          aria-errormessage={p.fenError ? fenErrorId : undefined}
-          onChange={(e) => p.onFenText(e.target.value)}
-        />
-      </div>
-      <div className="orientation-field">
-        <span className="orientation-label">Board orientation</span>
-        <div className="view-toggle" ref={viewRef} role="group" aria-label="Board orientation">
-          <button
-            type="button"
-            className="view-btn"
-            aria-pressed={p.orientation === 'white'}
-            onClick={() => p.onOrientation('white')}
-          >
-            White
-          </button>
-          <button
-            type="button"
-            className="view-btn"
-            aria-pressed={p.orientation === 'black'}
-            onClick={() => p.onOrientation('black')}
-          >
-            Black
-          </button>
+      <div className="setup-position">
+        <div className="fen-field">
+          <label htmlFor="start-fen">Start FEN</label>
+          <input
+            id="start-fen"
+            type="text"
+            spellCheck={false}
+            value={p.fenText}
+            aria-invalid={p.fenError ? true : undefined}
+            aria-describedby={p.fenError ? fenErrorId : undefined}
+            aria-errormessage={p.fenError ? fenErrorId : undefined}
+            onChange={(e) => p.onFenText(e.target.value)}
+          />
+        </div>
+        <div className="orientation-field">
+          <span className="orientation-label">Board orientation</span>
+          <div className="view-toggle" ref={viewRef} role="group" aria-label="Board orientation">
+            <button
+              type="button"
+              className="view-btn"
+              aria-pressed={p.orientation === 'white'}
+              onClick={() => p.onOrientation('white')}
+            >
+              White
+            </button>
+            <button
+              type="button"
+              className="view-btn"
+              aria-pressed={p.orientation === 'black'}
+              onClick={() => p.onOrientation('black')}
+            >
+              Black
+            </button>
+          </div>
         </div>
       </div>
       <section className="subtitle-editor grow" aria-labelledby={subtitleLabelId}>

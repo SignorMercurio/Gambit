@@ -48,8 +48,7 @@
   --syn-flow: light-dark(#4a5a78, #b7c1dc);
   --error-line: light-dark(#b3261e, #ff7b7b);
   --error-text: light-dark(#8c1d18, #ffb4b4);
-  --errors-bg: rgba(207, 93, 93, 0.08);
-  --errors-border: rgba(207, 93, 93, 0.3);
+  --errors-bg: light-dark(rgba(207, 93, 93, 0.08), rgba(207, 93, 93, 0.16));
   --shadow-float: 0 14px 36px -14px rgba(0, 0, 0, 0.45), 0 2px 8px -4px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 0 0 1px var(--line-strong), var(--shadow-float);
   /* The stage backdrop; chess-video-variants' render_backdrop.swift draws its
@@ -386,9 +385,10 @@ p:where(:lang(zh)) {
 .theme-toggle { margin-inline: 8px; }
 kbd {
   color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 .cmd-btn {
@@ -402,7 +402,9 @@ kbd {
 }
 .cmd-btn:hover { background: var(--hover); color: var(--text); }
 .cmd-btn kbd {
-  padding: 2px 4px;
+  display: inline-grid; place-items: center;
+  height: 18px; padding: 0 4px;
+  line-height: 1;
   border-radius: var(--radius-xs);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -474,10 +476,9 @@ kbd {
 .present-btn:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
 .present-btn--quiet {
   background: transparent;
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-muted);
 }
-.present-btn--quiet:hover { background: var(--hover); }
+.present-btn--quiet:hover { background: var(--hover); color: var(--text); }
 .present-btn::before,
 .present-toggle::before,
 .cmd-btn::before,
@@ -1107,11 +1108,11 @@ input.t-now {
 .file-input { display: none; }
 
 .editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.editor > :not(.sr-only) + :not(.errors) { border-top: 1px solid var(--line); }
 
 .syntax-hint {
   flex: 0 0 auto;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
 }
 .syntax-chips {
   display: flex;
@@ -1183,7 +1184,6 @@ input.t-now {
   grid-area: 1 / 1;
   width: var(--code-gutter);
   border-right: 1px solid var(--line);
-  background: var(--bg);
 }
 .code-editor > * { grid-area: 1 / 1; min-height: 0; }
 .code-backdrop,
@@ -1276,11 +1276,14 @@ input.t-now {
 }
 .code-gutter:hover { background: var(--hover); }
 
+.setup-position {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
 .fen-field {
   display: grid;
   gap: 8px;
-  padding: 16px;
-  border-bottom: 1px solid var(--line);
 }
 .fen-field input {
   width: 100%;
@@ -1310,11 +1313,7 @@ input.t-now {
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
-  padding: 16px;
-  border-bottom: 1px solid var(--line);
 }
-.subtitle-editor { border-top: 1px solid var(--line); }
-.orientation-field + .subtitle-editor { border-top: 0; }
 .subtitle-editor.grow {
   flex: 1;
   min-height: 0;
@@ -1355,7 +1354,6 @@ input.t-now {
 
 .errors {
   flex: 0 0 auto;
-  border-top: 1px solid var(--errors-border);
   background: var(--errors-bg);
 }
 .errors-view { padding: 8px 0; }
@@ -1468,8 +1466,8 @@ input.t-now {
   position: relative;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  border-radius: var(--radius-xs);
   color: var(--text-muted);
   font-size: 13px;
   cursor: pointer;
@@ -1485,7 +1483,7 @@ input.t-now {
 }
 .palette-row kbd { flex-shrink: 0; }
 .palette-empty {
-  padding: 8px;
+  padding: 8px 12px;
   color: var(--text-faint);
   font-size: 12.5px;
 }
@@ -1499,7 +1497,7 @@ input.t-now {
   max-width: min(420px, calc(100vw - 32px));
   min-height: 36px;
   padding: 4px 4px 4px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--raised);
   box-shadow: var(--shadow-popover);
   color: var(--text);
@@ -1686,10 +1684,7 @@ input.t-now {
   padding: 0;
   background: none;
 }
-.present-moves {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-}
+.present-moves { border-radius: var(--radius-lg); }
 
 .app--present .controls {
   position: fixed;
@@ -1713,11 +1708,7 @@ input.t-now {
   box-shadow: var(--shadow-float);
 }
 .app--present .play-btn { width: 44px; }
-.app--present .present-controls {
-  margin-left: 4px;
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
-}
+.app--present .present-controls { margin-left: 8px; }
 .app--present .timeline-labels,
 .app--present .timeline-cues { display: none; }
 .app--present .timeline-pins::after { border-radius: 0 0 var(--radius-xs) var(--radius-xs); }
@@ -1774,6 +1765,7 @@ input.t-now {
   min-height: 32px;
 }
 .present-num {
+  text-align: right;
   font-family: var(--font-mono);
   font-size: 12.5px; font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1870,11 +1862,7 @@ input.t-now {
   .app--present .time-readout { justify-self: end; }
   .app--present .transport-prefs,
   .app--present .present-controls { justify-self: center; }
-  .app--present .present-controls {
-    margin-left: 0;
-    padding-left: 0;
-    border-left: 0;
-  }
+  .app--present .present-controls { margin-left: 0; }
 
   .app--present-pgn .main {
     grid-template-columns: minmax(0, var(--artifact-fit-width));
